@@ -2,12 +2,12 @@ import {saveSyncedPreference} from './view-preference-sync';
 import {setInterfaceLanguage, translateUiText} from "./i18n";
 import { createContext, useContext, useEffect, useState } from "react";
 
-export type Preferences = { language: "zh-CN" | "en"; theme: "light" | "dark" | "system"; accent: "green" | "blue"; density: "comfortable" | "compact"; textSize: "standard" | "large" };
+export type Preferences = { language: "zh-CN" | "en"; theme: "light" | "dark" | "system"; accent: "green" | "blue" | "spring"; density: "comfortable" | "compact"; textSize: "standard" | "large" };
 export const defaultPreferences: Preferences = { language: "zh-CN", theme: "light", accent: "green", density: "comfortable", textSize: "standard" };
 function readPreferences(key: string): Preferences {
   try {
     const value = JSON.parse(localStorage.getItem(key) || "{}");
-    return { language: (value.language || localStorage.getItem("project-studio:language")) === "en" ? "en" : "zh-CN", theme: ["light", "dark", "system"].includes(value.theme) ? value.theme : "light", accent: value.accent === "blue" ? "blue" : "green", density: value.density === "compact" ? "compact" : "comfortable", textSize: value.textSize === "large" ? "large" : "standard" };
+    return { language: (value.language || localStorage.getItem("project-studio:language")) === "en" ? "en" : "zh-CN", theme: ["light", "dark", "system"].includes(value.theme) ? value.theme : "light", accent: value.accent === "spring" ? "spring" : value.accent === "blue" ? "blue" : "green", density: value.density === "compact" ? "compact" : "comfortable", textSize: value.textSize === "large" ? "large" : "standard" };
   } catch { return { ...defaultPreferences }; }
 }
 export function usePreferences(userId?: string) {

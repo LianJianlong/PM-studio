@@ -1300,8 +1300,8 @@
         "explain": "比较多组均值，通过组间与组内变异的比值构造统计量。",
         "explainEn": "Compares multiple group means through between-group and within-group variation.",
         "formula": "F=MS_between/MS_within; SST=SS_between+SS_within",
-        "condition": "经典单因素ADEMO要求独立、正态组内误差及同方差。",
-        "conditionEn": "Classical one-way ADEMO assumes independent normal within-group errors and equal variances.",
+        "condition": "经典单因素ANOVA要求独立、正态组内误差及同方差。",
+        "conditionEn": "Classical one-way ANOVA assumes independent normal within-group errors and equal variances.",
         "application": "比较多个供应商强度；显著后还需处理多重比较。",
         "applicationEn": "Compare several suppliers; significant results still need multiplicity-aware follow-up."
       },

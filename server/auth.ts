@@ -127,10 +127,13 @@ export async function tableAccess(
   id: string,
   c: pg.Pool | pg.PoolClient = pool,
 ) {
+  // Explicit clients can be read-only snapshots. PostgreSQL forbids row locks there.
+  // Keep the existing schema lock for writable transactions.
+  const readOnly=c===pool?true:(await c.query('SHOW transaction_read_only')).rows[0]?.transaction_read_only==='on';
   const table = (
     await c.query(
       "SELECT * FROM data_tables WHERE id=$1" +
-        (c === pool ? "" : " FOR SHARE"),
+        (readOnly ? "" : " FOR SHARE"),
       [id],
     )
   ).rows[0];

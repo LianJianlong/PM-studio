@@ -24,7 +24,6 @@ export async function applyBusinessTemplate(c:pg.PoolClient,project:any,actor:st
   await c.query("SELECT set_config('app.actor_id',$1,true)",[actor]);
   const depts=(await c.query("SELECT * FROM departments WHERE project_id=$1",[project.id])).rows,department=new Map(depts.map(d=>[d.name,d.id]));
   const users=new Map((await c.query('SELECT id,username,name,active FROM users WHERE active')).rows.map(u=>[u.username,u]));
-  for(const f of workflowSpecs)for(const username of f.approvers)if(!users.has(username))throw Error('Missing approver '+username);
   const registry=new Map<string,string>((await c.query('SELECT kind,template_key,object_id FROM project_business_templates WHERE project_id=$1',[project.id])).rows.map(r=>[r.kind+':'+r.template_key,r.object_id]));
   const counts={tables_created:0,fields_added:0,views_created:0,reports_created:0,workflows_created:0,grants_updated:0,dictionary_records_created:0,reports_updated:0};
   async function register(kind:string,key:string,id:string){await c.query('INSERT INTO project_business_templates(project_id,kind,template_key,object_id,applied_version) VALUES($1,$2,$3,$4,$5) ON CONFLICT(project_id,kind,template_key) DO NOTHING',[project.id,kind,key,id,VERSION]);registry.set(kind+':'+key,id);}
@@ -93,7 +92,17 @@ export async function applyBusinessTemplate(c:pg.PoolClient,project:any,actor:st
    if(stable(before)!==stable(grant)||existing.project_role_id!==roleId){await c.query('UPDATE memberships SET role=$1,department_id=NULL,table_ids=$2,hidden_columns=$2,row_scope=\'all\',can_export=$3,crud_permissions=$4,project_role_id=$5 WHERE id=$6',[base,'[]',grant.can_export,JSON.stringify(crud),roleId,existing.id]);counts.grants_updated++;}
    assignments.push({username,name:u.name,role:base,scope:scope?.join('、')||'项目全域',export:grant.can_export});
   }
-  for(const flow of workflowSpecs){const tableIds=flow.tables.map(key=>ids[key]);if(tableIds.some(id=>!id))throw Error('Missing workflow table '+flow.key);const steps=flow.approvers.map((username,index)=>({name:users.get(username)!.name+(index===flow.approvers.length-1?'终审':'复核'),approver_id:users.get(username)!.id,mode:'one'}));
+  for(const flow of workflowSpecs){const tableIds=flow.tables.map(key=>ids[key]);
+   // A clean installation has no department accounts yet. Keep an inactive
+   // template instead of aborting project creation or silently choosing approvers.
+   if(flow.approvers.some(username=>!users.has(username))){
+    if(!registry.has('workflow:'+flow.key)){
+     const workflowId=uid();await c.query('INSERT INTO workflow_definitions(id,project_id,kind,name,steps,table_ids,active,created_by) VALUES($1,$2,\'record\',$3,\'[]\'::jsonb,$4,false,$5)',[workflowId,project.id,flow.name+'（待配置审批人）',JSON.stringify(tableIds),actor]);
+     await register('workflow',flow.key,workflowId);counts.workflows_created++;
+    }
+    continue;
+   }
+   if(tableIds.some(id=>!id))throw Error('Missing workflow table '+flow.key);const steps=flow.approvers.map((username,index)=>({name:users.get(username)!.name+(index===flow.approvers.length-1?'终审':'复核'),approver_id:users.get(username)!.id,mode:'one'}));
    for(const step of steps){const permission=await access(step.approver_id,project.id,c);for(const tableId of tableIds){const t=(await c.query('SELECT * FROM data_tables WHERE id=$1',[tableId])).rows[0];if(!tableAllowed(permission,t)||visibleColumns(permission,t).length!==t.columns.length)throw Error('Approver cannot inspect full table: '+step.name+' '+t.name);}}
    if(registry.has('workflow:'+flow.key)){await c.query("UPDATE workflow_definitions SET table_ids=$1 WHERE id=$2 AND active",[JSON.stringify(tableIds),registry.get('workflow:'+flow.key)]);continue;}
    await c.query('UPDATE workflow_definitions SET active=false WHERE project_id=$1 AND kind=\'record\' AND active AND table_ids ?| $2::text[]',[project.id,tableIds]);

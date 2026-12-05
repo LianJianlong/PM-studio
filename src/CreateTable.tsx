@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import { translateUiValue as __ui } from "./i18n";
 import { useState } from "react";
 import FormulaBuilder from "./FormulaBuilder";
@@ -224,7 +225,7 @@ export default function CreateTable({ tables, defaultDepartment, onClose, onCrea
                           <button type="button" onClick={() => { setFormulaKey(c.key); requestAnimationFrame(() => document.querySelector('.new-table-formula-editor')?.scrollIntoView({ block: 'start' })); }}>{__ui("鼠标编辑公式")}</button>
                           <small>{__ui("使用 [字段标识] 引用字段；支持 SUM、AVG、MIN、MAX、ROUND、IF、COALESCE、CONCAT 等函数。")}</small>
                         </div>) : c.type === "reference" ? (<div className="column-options">
-                          <select aria-label={__ui(label("关联数据表"))} required value={c.target_table} onChange={(e) => update(c.key, {
+                          <SearchableSelect aria-label={__ui(label("关联数据表"))} required value={c.target_table} onChange={(e) => update(c.key, {
                         target_table: e.target.value,
                         display_column: "",
                     })}>
@@ -234,7 +235,7 @@ export default function CreateTable({ tables, defaultDepartment, onClose, onCrea
                         .map((t) => (<option key={t.id} value={t.id}>
                                   {t.department_name} · {t.name}
                                 </option>)))}
-                          </select>
+                          </SearchableSelect>
                           <select aria-label={__ui(label("记录显示字段"))} value={c.display_column} onChange={(e) => update(c.key, { display_column: e.target.value })}>
                             <option value="">{__ui("显示记录ID")}</option>
                             {__ui(target?.columns

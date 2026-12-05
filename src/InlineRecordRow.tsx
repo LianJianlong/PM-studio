@@ -1,3 +1,4 @@
+import OrderedGridCells from './OrderedGridCells';
 import {LOE} from '../shared/loe';
 import {focusSheetInput} from './SheetScrollSpace';
 import {translateUiValue as __ui} from './i18n';
@@ -7,7 +8,7 @@ import SheetMultiSelect from './SheetMultiSelect';
 import {SheetSaveStatus} from './SheetSaveStatus';
 import {ValueEditor} from './FieldControls';
 import {inputValue,isSystemField,isReference,numericTypes} from '../shared/fields';
-export default function InlineRecordRow({table,columns,onSaved,onCancel,record,extraCells,focusField,defaults,defaultReferences,allowCancel,leadingCells,insertBefore,insertAfter,prepareData,renderCell,rowNumber,rowClass="",rowStyle,cellInset,fieldClass}:any){
+export default function InlineRecordRow({table,columns,onSaved,onCancel,record,extraCells,focusField,defaults,defaultReferences,allowCancel,leadingCells,insertBefore,insertAfter,prepareData,renderCell,rowNumber,rowClass="",rowStyle,cellInset,fieldClass,columnOrder=[]}:any){
  const formId=useId(),row=useRef<HTMLTableRowElement>(null),formRef=useRef<HTMLFormElement>(null);
  const [activityType,setActivityType]=useState(record?.data?.activity_type||defaults?.activity_type||'');
  const [generated,setGenerated]=useState<Record<string,unknown>>({});
@@ -76,13 +77,13 @@ export default function InlineRecordRow({table,columns,onSaved,onCancel,record,e
  }
  saveRef.current=save;
  function schedule(){setSaved(false);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>saveRef.current(false),700)}
- return <tr ref={row} data-sheet-record={record?.id} className={"inline-new-record "+rowClass} style={rowStyle} onBeforeInput={e=>{if(state.current.finishing)e.preventDefault()}} aria-label={__ui(record?'原位编辑行':'空白新增行')} onInput={e=>{if(!(e.target as Element).closest(".reference-popover"))schedule()}} onChange={e=>{const el=e.target as unknown as HTMLInputElement;if(el.name==='activity_type')setActivityType(el.value);if(!(e.target as Element).closest(".reference-popover"))schedule()}} onBlur={()=>{setTimeout(()=>{const focused=document.activeElement;if(row.current?.querySelector('.photo-popover:popover-open')||focused?.closest('.reference-popover')||row.current?.contains(focused))return;saveRef.current(true);},0)}} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&e.key==='Enter'&&!(e.target instanceof HTMLTextAreaElement)&&!(e.target as HTMLElement).closest('.reference-picker,.sheet-multi-select,.photo-editor')){e.preventDefault();(e.target as HTMLElement).dispatchEvent(new CustomEvent('studio-sheet-move',{bubbles:true,detail:{direction:e.shiftKey?'up':'down',field:(e.target as HTMLElement).closest<HTMLElement>('td[data-sheet-field]')?.dataset.sheetField}}));saveRef.current(true)}}}>
- <td className="check-cell sheet-row-header"><form ref={formRef} id={formId} onSubmit={e=>{e.preventDefault();saveRef.current(true)}}><span className="sheet-row-number">{rowNumber??"+"}</span></form></td>
+ return <tr ref={row} data-sheet-record={record?.id} className={"inline-new-record "+rowClass} style={{...rowStyle,...(record?._rowHeight?{height:record._rowHeight}:{})}} onBeforeInput={e=>{if(state.current.finishing)e.preventDefault()}} aria-label={__ui(record?'原位编辑行':'空白新增行')} onInput={e=>{if(!(e.target as Element).closest(".reference-popover"))schedule()}} onChange={e=>{const el=e.target as unknown as HTMLInputElement;if(el.name==='activity_type')setActivityType(el.value);if(!(e.target as Element).closest(".reference-popover"))schedule()}} onBlur={()=>{setTimeout(()=>{const focused=document.activeElement;if(row.current?.querySelector('.photo-popover:popover-open')||focused?.closest('.reference-popover')||row.current?.contains(focused))return;saveRef.current(true);},0)}} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&e.key==='Enter'&&!(e.target instanceof HTMLTextAreaElement)&&!(e.target as HTMLElement).closest('.reference-picker,.sheet-multi-select,.photo-editor')){e.preventDefault();(e.target as HTMLElement).dispatchEvent(new CustomEvent('studio-sheet-move',{bubbles:true,detail:{direction:e.shiftKey?'up':'down',field:(e.target as HTMLElement).closest<HTMLElement>('td[data-sheet-field]')?.dataset.sheetField}}));saveRef.current(true)}}}>
+ <OrderedGridCells order={columnOrder}><td className="check-cell sheet-row-header"><form ref={formRef} id={formId} onSubmit={e=>{e.preventDefault();saveRef.current(true)}}><span className="sheet-row-number">{rowNumber??"+"}</span></form></td>
  {leadingCells}
  {columns.map((f:any)=><td key={f.id} data-sheet-field={f.id} className={[numericTypes.includes(f.type)?"numeric":"",fieldClass?.(f)||""].filter(Boolean).join(" ")}>{renderCell?.(f)??(activityType===LOE&&(['duration','remaining_duration'].includes(f.id)||f.plan_date==='start')?<span title={__ui('LOE由关联作业自动计算')}>{Object.hasOwn(generated,f.id)?generated[f.id]??'—':record?.data.activity_type===LOE?record?.data[f.id]??'—':__ui('自动计算')}</span>:f.derived_reference?<span>{record?.data[f.id]||"—"}</span>:<div className="inline-cell-label" style={cellInset?.(f)?{paddingInlineStart:cellInset(f)}:undefined}>{f.type==="multi_select"?<SheetMultiSelect field={f} value={record?.data[f.id]??defaults?.[f.id]}/>:<>{f.plan_date==="start"&&record?.data[f.id]&&!record?.plan_date_inputs?.[f.id]&&<span className="plan-date-preview">{record.data[f.id]}</span>}<ValueEditor field={activityType===LOE&&f.id==='percent_complete_type'?{...f,options:['实物','步骤']}:record?.exempt_fields?.includes(f.id)?{...f,required:false}:f} value={f.plan_date==="finish"&&Object.hasOwn(generated,f.id)?generated[f.id]:record?.plan_date_inputs&&Object.hasOwn(record.plan_date_inputs,f.id)?record.plan_date_inputs[f.id]:record?.data[f.id]??generated[f.id]??defaults?.[f.id]} reference={record?.references?.[f.id]??defaultReferences?.[f.id]} tableId={table.id}/></>}</div>)}</td>)}
  {extraCells}<td className="sheet-save-cell"><SheetSaveStatus busy={busy} saved={saved} error={error} onClose={allowCancel?()=>{
   if(timer.current)clearTimeout(timer.current);
   if(state.current.wrote)void complete();else onCancel();
  }:undefined}/></td>
- </tr>
+ </OrderedGridCells></tr>
 }

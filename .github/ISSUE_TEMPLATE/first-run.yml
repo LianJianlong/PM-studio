@@ -1,0 +1,21 @@
+name: First-run feedback / 首次使用反馈
+description: Help make the first ten minutes easier.
+body:
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How far did you get? / 完成到哪一步？
+      options:
+        - Installation blocked / 安装受阻
+        - Logged in / 已登录
+        - Created a project / 已创建项目
+        - Tried a real workflow / 已尝试工作流
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: What was useful or confusing? / 哪些有用、哪些不清楚？
+      description: Share fictional examples only; include release and operating system.
+    validations:
+      required: true

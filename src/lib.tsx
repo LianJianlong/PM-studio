@@ -16,7 +16,7 @@ export async function api<T = any>(url: string, method = "GET", body?: unknown):
         body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const result=await apiResult<T>(response,method);
-    if(method!=="GET"&&!(method==="POST"&&/\/(schedule-preview|delay-analysis|progress-periods\/preview|duration-link\/preview|constraint-trial\/preview|cost-management\/preview|actual-remaining\/preview|activity-codes\/preview|ai\/document-draft|ai\/closure|toolbox-documents\/print\/preview|toolbox-documents\/export\/word|storage-targets\/test|workspaces\/[^/]+\/connections\/test)$/.test(url)))window.dispatchEvent(new CustomEvent('studio-data-changed',{detail:{url}}));
+    if(method!=="GET"&&!(method==="POST"&&/\/(schedule-preview|delay-analysis|progress-periods\/preview|duration-link\/preview|constraint-trial\/preview|cost-management\/preview|actual-remaining\/preview|activity-codes\/preview|ai\/document-draft|ai\/closure|toolbox-documents\/print\/preview|print-forms\/preview|toolbox-documents\/export\/word|storage-targets\/test|workspaces\/[^/]+\/connections\/test)$/.test(url)))window.dispatchEvent(new CustomEvent('studio-data-changed',{detail:{url}}));
     return result;
     });
 }

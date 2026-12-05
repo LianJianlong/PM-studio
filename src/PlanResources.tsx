@@ -85,8 +85,8 @@ export default function PlanResources({ mode, projectId, activities, resources:b
       let headers:string[],rows:any[][];
       if(mode==='cost'){headers=['作业','资源','分配数量','实际填报工量','剩余工作量','实际加剩余预测工量','成本单价','持续工作日','完成率（%）','计划费用','已完预算费用（挣值）','剩余预算费用','实际费用','剩余资源预测费用','实际加剩余预测费用'];rows=allocations.map(a=>[a.activity?.name,a.resource.name,a.quantity,a.actual_units??'',a.remaining_units??'',a.forecast_total_units??'',a.resource.rate,a.activity?.duration,a.progress,a.planned_cost,a.earned_cost,a.remaining_cost,a.actual_cost,a.remaining_forecast_cost,a.forecast_total_cost]);}
       else if(mode==='load'){headers=['资源','单位','日期','数量','可用容量','超载',loadBasis==='remaining'?'剩余预测费用':'计划费用',...(loadBasis==='remaining'?[]:['实际费用（按计划时段分摊示意）'])];rows=resources.flatMap(r=>r.curve.map((d:any)=>[r.name,r.unit,d.date,d.quantity,d.available_capacity,d.overloaded?'Yes':'No',d.planned_cost,...(loadBasis==='remaining'?[]:[d.actual_cost])]));}
-      else{headers=poolFields.filter(f=>f.key!=='currency').map(f=>f.label);rows=resources.map(r=>poolFields.filter(f=>f.key!=='currency').map(f=>poolValue(r,f.key)));}
-      headers.push('币种');rows=rows.map((row,index)=>[...row,mode==='pool'?(resources[index]?.currency||currency):currency]);
+      else{headers=poolFields.map(f=>f.label);rows=displayed.filter(r=>!selectedRows.length||selectedRows.includes(r.id)).map(r=>poolFields.map(f=>poolValue(r,f.key)));}
+      if(mode!=='pool'){headers.push('币种');rows=rows.map(row=>[...row,currency]);}
       const cell=(v:any)=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
       const content='\ufeff'+[headers.map(__ui),...rows].map(row=>row.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='project-'+mode+'.csv';a.click();URL.revokeObjectURL(url);
     }
@@ -268,7 +268,7 @@ export default function PlanResources({ mode, projectId, activities, resources:b
                     <span className="sheet-row-number" aria-hidden="true">{index+1}</span>
                     <input type="checkbox" aria-label={__uiFormat('选择记录 {0}',[r.code||r.name])} checked={selectedRows.includes(r.id)} disabled={!!inline} onChange={e=>setSelectedRows(rows=>e.target.checked?[...rows,r.id]:rows.filter(id=>id!==r.id))}/>
                   </td>}
-                  {mode==='pool'?poolFields.map(f=><td key={f.key} data-sheet-field={f.key} tabIndex={0} data-label={f.label} onDoubleClick={()=>{if(canWrite&&!inline&&!f.readonly)setInline({...r,_focusField:f.key})}}>{poolValue(r,f.key)}
+                  {mode==='pool'?poolFields.map(f=><td key={f.key} data-sheet-field={f.key} tabIndex={0} data-label={f.label} onDoubleClick={e=>{if(canWrite&&!inline&&!f.readonly)setInline({...r,_focusField:f.key,_rowHeight:e.currentTarget.parentElement?.getBoundingClientRect().height})}}>{poolValue(r,f.key)}
                   </td>):<>
                     <td>{r.code||'—'}</td><td>{r.name} · {r.currency||currency}</td><td>{__ui(kinds[r.kind])}</td><td>{r.unit||'—'}</td>
                     <td>{r.total_quantity}</td><td>{r.actual_total_units??'—'}</td><td>{r.actual_unreported_count??0}</td><td>{r.capacity}</td><td className={r.overloaded_days?'red-text':''}>{r.overloaded_days}</td><td>{r.activity_count}</td>

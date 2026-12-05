@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { api, Field, Form, Modal, useApp } from './lib';
 import { activityRelations, relationColumns, planComputedColumns, relationInterval } from '../shared/plan-relations';
 import './plan-relations.css';
-export function PlanRelationCells({ record, context, onResourceChange }: any) {
+export function PlanRelationCells({ record, context, onResourceChange, columnId }: any) {
     const [editor, setEditor] = useState<any>(null);
     const choicesId=useId();
     const { reload, notify } = useApp();
@@ -21,15 +21,15 @@ export function PlanRelationCells({ record, context, onResourceChange }: any) {
             { direction, otherId: '', query: '', type: 'FS', mode: 'none', days: 0, existing: false });
     }
     return <>
-    {relationColumns.map(column => {
+    {relationColumns.filter(column=>!columnId||columnId===column.id).map(column => {
       const shown=column.id==='predecessors'?edges.filter(edge=>edge.direction==='前置'):column.id==='successors'?edges.filter(edge=>edge.direction==='后置'):edges;
       const text=(edge:any)=>column.id==='predecessors'||column.id==='successors'?label(edge.other):column.id==='type'?`${__ui(edge.direction)} ${edge.type}`:String(column.id==='lead'?Math.max(0,-edge.lag):Math.max(0,edge.lag));
-      return <td key={column.id} className="plan-relation-cell" tabIndex={0} title={shown.map(text).join('；')||__ui('双击新增逻辑关系')} onDoubleClick={e=>{e.stopPropagation();open(undefined,column.id==='successors'?'后置':'前置')}} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();open(undefined,column.id==='successors'?'后置':'前置')}}}>
+      return <td data-grid-column={'__plan_'+column.id} key={column.id} className="plan-relation-cell" tabIndex={0} title={shown.map(text).join('；')||__ui('双击新增逻辑关系')} onDoubleClick={e=>{e.stopPropagation();open(undefined,column.id==='successors'?'后置':'前置')}} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();open(undefined,column.id==='successors'?'后置':'前置')}}}>
         <div className="plan-relation-line">{shown.length?shown.map(edge=><button type="button" key={`${edge.predecessor}:${edge.successor}`} disabled={!edge.editable} onClick={e=>{e.stopPropagation();open(edge)}} title={__uiFormat("{0}：{1} · {2} · {3} {4} 工作日",[__ui(edge.direction),label(edge.other),edge.type,edge.lag<0?__ui('提前'):__ui('滞后'),Math.abs(edge.lag)])}>{text(edge)}</button>):<span className="muted">—</span>}</div>
       </td>;
     })}
-    {planComputedColumns.map(column=><td key={column.id} className="plan-float-cell numeric" tabIndex={0} title={__ui(column.description)+(current?.metrics?__ui('预排指标，正式资源费用仍仅使用有效数据。'):__ui('完整可见依赖链建立后参与预排。'))} onDoubleClick={e=>e.stopPropagation()}>{current?.metrics?.[column.id]!=null?Number(current.metrics[column.id].toFixed(4)):'—'}</td>)}
-    <ActivityResourceCell activity={current} context={context} onChanged={onResourceChange}/>
+    {planComputedColumns.filter(column=>!columnId||columnId===column.id).map(column=><td data-grid-column={'__plan_'+column.id} key={column.id} className="plan-float-cell numeric" tabIndex={0} title={__ui(column.description)+(current?.metrics?__ui('预排指标，正式资源费用仍仅使用有效数据。'):__ui('完整可见依赖链建立后参与预排。'))} onDoubleClick={e=>e.stopPropagation()}>{current?.metrics?.[column.id]!=null?Number(current.metrics[column.id].toFixed(4)):'—'}</td>)}
+    {(!columnId||columnId==='resource_allocations')&&<ActivityResourceCell activity={current} context={context} onChanged={onResourceChange}/>}
     {__ui(editor && createPortal(<div onDoubleClick={e => e.stopPropagation()}><Modal title={__ui("作业逻辑关系")} onClose={() => setEditor(null)}>
       <Form submit={editor.remove ? '解除关系' : '保存关系'} onClose={() => setEditor(null)} onSubmit={async () => {
                 const successor = editor.existing ? activities.find((a: any) => a.id === editor.successor) :

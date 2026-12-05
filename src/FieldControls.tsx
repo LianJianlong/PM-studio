@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import PhotoEditor from "./PhotoEditor";
 import { translateUiValue as __ui } from "./i18n";
 import FormulaBuilder from "./FormulaBuilder";
@@ -72,22 +73,22 @@ export function FieldTypeOptions({ fields = [], projectId, initial, }: {
       </section>
       {__ui(type === "reference" && (<>
           <Field label={__ui("关联数据表")}>
-            <select name="target_table" required value={target} onChange={(e) => setTarget(e.target.value)}>
+            <SearchableSelect aria-label={__ui("关联数据表")} name="target_table" required value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="">{__ui("选择同项目数据表")}</option>
               {__ui(tables?.map((t) => (<option key={t.id} value={t.id} disabled={t.lifecycle !== "active"}>
                   {t.department_name} · {t.name}
                 </option>)))}
-            </select>
+            </SearchableSelect>
           </Field>
           <Field label={__ui("记录显示字段")}>
-            <select name="display_column" key={target} defaultValue={initial?.display_column || ""}>
+            <SearchableSelect aria-label={__ui("记录显示字段")} name="display_column" key={target} defaultValue={initial?.display_column || ""}>
               <option value="">{__ui("显示记录ID")}</option>
               {__ui(targetTable?.columns
                 .filter((f: DataField) => !isReference(f))
                 .map((f: DataField) => (<option key={f.id} value={f.id}>
                     {f.name}
                   </option>)))}
-            </select>
+            </SearchableSelect>
           </Field>
           <label className="checkbox-label">
             <input type="checkbox" name="bidirectional" defaultChecked={initial?.bidirectional}/>{__ui("双向引用（自动在目标表建立反向列）")}</label>

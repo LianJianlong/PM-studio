@@ -1,3 +1,4 @@
+import {userAvatar} from '../shared/user-avatar.ts';
 import {workspaceStorageSelection} from '../shared/storage-target.ts';
 import {encrypt as encryptPassword,decrypt as decryptPassword} from './security.ts';
 import {startupSelection} from '../shared/startup-selection.ts';
@@ -133,6 +134,11 @@ export async function saveGrant(
 }
 governance.get('/system/startup-defaults',async(req,res)=>{requireThat(await isSystemAdmin(req.user.id));res.json((await pool.query('SELECT workspace_id,project_id,version,updated_at FROM app_startup_defaults WHERE singleton')).rows[0]);});
 governance.put('/system/startup-defaults',async(req,res)=>{requireThat(await isSystemAdmin(req.user.id));const body=z.object({workspace_id:id.nullable(),project_id:id.nullable(),version:z.number().int().positive()}).strict().parse(req.body);const result=await tx(async c=>{const old=(await c.query('SELECT * FROM app_startup_defaults WHERE singleton FOR UPDATE')).rows[0];requireThat(old.version===body.version,409,'默认入口已被修改，请刷新后重试');if(body.workspace_id){const w=(await c.query("SELECT id FROM workspaces WHERE id=$1 AND lifecycle='active' FOR SHARE",[body.workspace_id])).rows[0];requireThat(w,400,'默认工作空间必须为活动工作空间');}if(body.project_id){requireThat(body.workspace_id,400,'请先选择默认工作空间');const p=(await c.query("SELECT id FROM projects WHERE id=$1 AND workspace_id=$2 AND lifecycle='active' FOR SHARE",[body.project_id,body.workspace_id])).rows[0];requireThat(p,400,'默认项目必须为所选工作空间中的活动项目');}const r=(await c.query('UPDATE app_startup_defaults SET workspace_id=$1,project_id=$2,version=version+1,updated_by=$3,updated_at=now() WHERE singleton RETURNING workspace_id,project_id,version,updated_at',[body.workspace_id,body.project_id,req.user.id])).rows[0];const auditWorkspace=body.workspace_id||old.workspace_id||(await c.query('SELECT id FROM workspaces ORDER BY created_at LIMIT 1')).rows[0]?.id;if(auditWorkspace)await audit(c,auditWorkspace,req.user.id,'设置软件默认入口','app_startup_defaults',{before:{workspace_id:old.workspace_id,project_id:old.project_id},after:body});else await c.query("INSERT INTO security_events(event,actor_id,outcome) VALUES('startup_defaults.update',$1,'success')",[req.user.id]);return r;});res.json(result);});
+governance.put('/me/avatar',async(req,res)=>{
+ const {avatar}=z.object({avatar:userAvatar}).strict().parse(req.body),key='user-avatar:v1';
+ await pool.query('INSERT INTO user_view_preferences(user_id,key,value) VALUES($1,$2,$3) ON CONFLICT(user_id,key) DO UPDATE SET value=EXCLUDED.value,version=user_view_preferences.version+1,updated_at=now()',[req.user.id,key,JSON.stringify(avatar)]);
+ res.json({ok:true});
+});
 governance.get("/bootstrap", async (req, res) => {
   const system=await isSystemAdmin(req.user.id);
   const workspaces = (
@@ -151,7 +157,7 @@ governance.get("/bootstrap", async (req, res) => {
   const startup=startupSelection(workspaces,projects,defaults);
   res.json({
     startup:{workspace_id:startup.workspaceId||null,project_id:startup.projectId||null},
-    user: req.user,
+    user: {...req.user,avatar:(await pool.query("SELECT value FROM user_view_preferences WHERE user_id=$1 AND key='user-avatar:v1'",[req.user.id])).rows[0]?.value||null},
     workspaces,
     projects,
     engineeringStages,

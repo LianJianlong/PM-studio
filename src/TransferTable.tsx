@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import {useState} from 'react';
 import {api,Field,Form,Modal,useApi,useApp} from './lib';
 import {formatUiTemplate as fmt,translateUiValue as ui} from './i18n';
@@ -24,8 +25,8 @@ export default function TransferTable({table,onClose}:{table:any;onClose:()=>voi
     {!!preview.external.length&&<p>{ui('不会带入其他表的关联：')}{preview.external.join('、')}</p>}
     <button type="button" onClick={()=>setPreview(null)}>{ui('返回修改')}</button>
    </div>:<>
-    <Field label={ui('目标工作空间')}><select required value={space} onChange={e=>{setSpace(e.target.value);setTarget('')}}><option value="">{ui('请选择')}</option>{spaces?.filter(x=>x.lifecycle==='active').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-    <Field label={ui('目标项目')}><select required value={target} onChange={e=>setTarget(e.target.value)}><option value="">{ui('请选择')}</option>{projects?.filter(x=>x.lifecycle==='active').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+    <Field label={ui('目标工作空间')}><SearchableSelect required value={space} onChange={e=>{setSpace(e.target.value);setTarget('')}}><option value="">{ui('请选择')}</option>{spaces?.filter(x=>x.lifecycle==='active').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</SearchableSelect></Field>
+    <Field label={ui('目标项目')}><SearchableSelect required value={target} onChange={e=>setTarget(e.target.value)}><option value="">{ui('请选择')}</option>{projects?.filter(x=>x.lifecycle==='active').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</SearchableSelect></Field>
     <Field label={ui('目标部门')}><select key={target} name="department" required><option value="">{ui('请选择')}</option>{departments?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
     <Field label={ui('目标表名称')}><input name="name" maxLength={120} defaultValue={table.name} required/></Field>
     <Field label={ui('操作')}><select name="action"><option value="copy">{ui('复制到目标')}</option><option value="move">{ui('移动到目标')}</option></select></Field>

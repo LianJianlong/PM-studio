@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import {formatUiTemplate as __uiFormat} from "./i18n";
 import { translateUiValue as __ui } from "./i18n";
 import { useEffect, useState } from "react";
@@ -55,7 +56,7 @@ export default function Notifications({ onNavigate, }: {
             <button disabled={busy || !data?.unread} onClick={() => void mark()}>
               <CheckCheck size={15}/>{__ui("全部已读")}</button>
           </div>
-          <div className="notification-filters"><label>{__ui("消息类型")}<select aria-label={__ui("消息类型")} value={kind} onChange={(e) => setKind(e.target.value)}><option value="all">{__ui("所有类型")}</option><option value="approval">{__ui("审批")}</option><option value="todo">{__ui("待办")}</option><option value="owner_item">{__ui("业主事项")}</option></select></label><label>{__ui("所属项目")}<select aria-label={__ui("消息项目")} value={project} onChange={(e) => setProject(e.target.value)}><option value="all">{__ui("所有项目")}</option>{__ui(projects.map(([id, name]) => <option key={id} value={id}>{__ui(name)}</option>))}</select></label><label className="checkbox-label"><input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)}/>{__ui("仅未读")}</label></div>
+          <div className="notification-filters"><label>{__ui("消息类型")}<select aria-label={__ui("消息类型")} value={kind} onChange={(e) => setKind(e.target.value)}><option value="all">{__ui("所有类型")}</option><option value="approval">{__ui("审批")}</option><option value="todo">{__ui("待办")}</option><option value="owner_item">{__ui("业主事项")}</option></select></label><label>{__ui("所属项目")}<SearchableSelect aria-label={__ui("消息项目")} value={project} onChange={(e) => setProject(e.target.value)}><option value="all">{__ui("所有项目")}</option>{__ui(projects.map(([id, name]) => <option key={id} value={id}>{__ui(name)}</option>))}</SearchableSelect></label><label className="checkbox-label"><input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)}/>{__ui("仅未读")}</label></div>
           <p className="help">{__ui("当前显示 ")}{__ui(visible.length)}{__ui(" 条。全部已读会处理所有当前有权访问的消息。")}</p>
           {__ui(error && <ErrorBox message={__ui(error)}/>)}
           {__ui(data && visible.length === 0 && <Empty text={__ui("没有符合筛选条件的消息")}/>)}

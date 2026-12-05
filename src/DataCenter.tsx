@@ -1,3 +1,5 @@
+import OrderedGridCells from './OrderedGridCells';
+import {gridColumnOrder,moveGridColumn} from '../shared/grid-column-order';
 import PrintForms from './PrintForms';
 import {planFilterColumns} from '../shared/plan-filter-values';
 import ColumnFilterButton from './ColumnFilterButton';
@@ -239,12 +241,7 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
     const [columnInsert,setColumnInsert]=useState<{anchor:string;side:'left'|'right'}|null>(null);
     function openField(position:typeof columnInsert=null){setColumnInsert(position);setMenu(null);setDialog('field');}
     useEffect(() => {
-        setColumnOrder((previous) => [
-            ...previous.filter((id) => table.columns.some((f: any) => f.id === id)),
-            ...table.columns
-                .filter((f: any) => !previous.includes(f.id))
-                .map((f: any) => f.id),
-        ]);
+        setColumnOrder(previous=>gridColumnOrder(previous,['__status','__level',...table.columns.map((f:any)=>f.id),...relationColumns.map(f=>'__plan_'+f.id)]));
         setField((previous: any) => table.columns.find((f: any) => f.id === previous?.id) ||
             table.columns[0]);
     }, [table.columns]);
@@ -268,6 +265,11 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
             .filter(Boolean),
         ...table.columns.filter((f: any) => !columnOrder.includes(f.id)),
     ], orderedColumns = loeView&&planningHierarchy==='activity'?allOrderedColumns.filter((f:any)=>['code','name','activity_type','loe_scope','duration','remaining_duration','percent_complete_type','progress','wbs'].includes(f.id)||f.plan_date||f.required).sort((a:any,b:any)=>{const rank=(f:any)=>{const ids=['code','name','activity_type','loe_scope','duration','remaining_duration','percent_complete_type','progress','wbs'];const i=ids.indexOf(f.id);return i<0?8:i};return rank(a)-rank(b)}):allOrderedColumns, sortedRecords = records, chosen = data?.rows.find((r: any) => r.id === selected[0]);
+    const visibleGridColumns=['__status',...(wbsGrid?['__level']:[]),...orderedColumns.map((f:any)=>f.id),...(relationCount?relationColumns.map(f=>'__plan_'+f.id):[])];
+    const gridOrder=gridColumnOrder(columnOrder,visibleGridColumns);
+    const dropColumn=(target:string)=>{if(dragColumn&&dragColumn!==target)setColumnOrder(previous=>moveGridColumn(gridColumnOrder(previous,['__status','__level',...table.columns.map((f:any)=>f.id),...relationColumns.map(f=>'__plan_'+f.id)]),dragColumn,target));setDragColumn(null)};
+    const dragProps=(key:string)=>({title:__ui('拖动表头可调整列顺序'),draggable:!editOpen,onDragStart:(e:any)=>{e.dataTransfer.setData('text/plain',key);e.dataTransfer.effectAllowed='move';setDragColumn(key)},onDragEnd:()=>setDragColumn(null),onDragOver:(e:any)=>e.preventDefault(),onDrop:()=>dropColumn(key)});
+    const relationCells=(record:any)=>relationCount?relationColumns.map(column=><PlanRelationCells key={column.id} data-grid-column={'__plan_'+column.id} columnId={column.id} record={record} context={relationContext} onResourceChange={refreshRelations}/>):null;
     const wbsNodes: Array<{id:string;code:string;name:string;depth:number;parent_id:string|null;lifecycle:string;status:string}> = data?.wbsHierarchy || [];
     const wbsById = new Map(wbsNodes.map(node=>[node.id,node]));
     const [createWbs,setCreateWbs] = useState('');
@@ -374,11 +376,10 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
         previousViewOrder.current=viewOrder;
         setPage(1);setSelected([]);
     },[viewOrder]);
-    async function action(fn: () => Promise<unknown>, message: string) {
+    async function action(fn: () => Promise<unknown>, message: string, refresh = true) {
         try {
             await fn();
-            reload();
-            setSelected([]);
+            if(refresh){reload();setSelected([]);}
             notify(message);
         }
         catch (e) {
@@ -395,7 +396,7 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
       });
       if(result&&relationContext)void refreshRelations().catch(()=>{});
     }
-    const inlineRow=inlineCreate&&data?.permissions.create?<InlineRecordRow table={table} columns={orderedColumns}
+    const inlineRow=inlineCreate&&data?.permissions.create?<InlineRecordRow columnOrder={gridOrder} table={table} columns={orderedColumns}
       leadingCells={wbsGrid?<td className="wbs-level-column"><select name="wbs_level" aria-label={__ui('层级 *')} required value={newWbsLevel} onChange={e=>setNewWbsLevel(e.target.value)}><option value="">{__ui('请选择WBS层级')}</option>{levelOptions.map(level=><option key={level} value={level}>{__uiFormat('第{0}层',[level])}</option>)}</select></td>:null}
       renderCell={wbsGrid?(field:any)=>field.id==='parent'?<span>{newWbsParent?[newWbsParent.code,newWbsParent.name].filter(Boolean).join(' · '):'—'}</span>:null:undefined}
       prepareData={wbsGrid?(value:Record<string,unknown>,form:FormData)=>{
@@ -407,10 +408,10 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
       focusField={wbsGrid?'wbs_level':planningHierarchy==='activity'?'name':undefined} allowCancel insertBefore={insertBefore} insertAfter={insertAfter}
       defaults={{...(table.is_agenda?{owner:boot.user.username,due_date:today(),priority:'普通',recurrence:'不重复',done:false,...createRequest?.data}:{}),...(planningHierarchy==='activity'?{progress:0,activity_type:createActivityType,...(createActivityType===LOE?{duration:0}:{}),...createRequest?.data}:{}),...createDefaults}}
       defaultReferences={inlineNode?{wbs:{items:[{id:inlineNode.id,label:[inlineNode.code,inlineNode.name].filter(Boolean).join(' · ')}],restricted:false}}:undefined}
-      extraCells={relationContext&&!loeView?relationColumns.map(column=><td key={column.id}><span className="muted">{__ui(column.id==='free_float'||column.id==='total_float'?'确认有效后计算':'保存作业后设置')}</span></td>):null}
+      extraCells={relationContext&&!loeView?relationColumns.map(column=><td data-grid-column={'__plan_'+column.id} key={column.id}><span className="muted">{__ui(column.id==='free_float'||column.id==='total_float'?'确认有效后计算':'保存作业后设置')}</span></td>):null}
       onCancel={()=>{setInsertAfter('');setInsertBefore('');setInlineGroup('');setInlineCreate(false)}}
       onSaved={()=>finishInline(true)}/>:null;
-    return (<>{printMounted&&<div className="pf-designer-view" data-active={printForms} style={{display:printForms?undefined:"none"}}><PrintForms activeView={printForms} table={table} rows={data?.rows||[]} selected={selected} onClose={()=>setPrintForms(false)}/></div>}<div style={{display:printForms?"none":undefined}} className={"record-layout spreadsheet-layout" + (data?.permissions.confirm||planningHierarchy==='wbs'?" status-confirmable":"") + " inspector-removed"}>
+    return (<>{printMounted&&<div className="pf-designer-view" data-active={printForms} style={{display:printForms?undefined:"none"}}><PrintForms activeView={printForms} table={table} columns={gridOrder.map(id=>id==='__status'?{id}:orderedColumns.find((f:any)=>f.id===id)).filter(Boolean)} viewQuery={{search:query,status,group:groupBy.join(','),filters:JSON.stringify(columnFilters),...(sort?{sort:sort.id,direction:sort.direction===1?'asc':'desc'}:{}),...(hierarchyActive?{planning_hierarchy:planningHierarchy,wbs_sort:wbsSort.id,wbs_direction:wbsSort.direction===1?'asc':'desc'}:{})}} rows={data?.rows||[]} selected={selected} onClose={()=>setPrintForms(false)}/></div>}<div style={{display:printForms?"none":undefined}} className={"record-layout spreadsheet-layout" + (data?.permissions.confirm||planningHierarchy==='wbs'?" status-confirmable":"") + " inspector-removed"}>
       <section className="record-main">
         <div className="sheet-heading" title={reviewMode(table)==='supervisor'?__ui('草稿仅录入相关人员、部门主管及管理员可见；主管确认有效后共享和计算。'):table.description}>
           <PageTitle icon={Table2} title={table.name}/>{headingTools}<button style={{marginLeft:"auto"}} disabled={!data?.permissions.export||editOpen} onClick={()=>{setPrintMounted(true);setPrintForms(true)}}>{__ui("打印表单")}</button>
@@ -501,7 +502,11 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
             <div className="sheet-tools-section">          {__ui(data?.permissions.create && (<button onClick={() => setDialog("file-import")}>
               <Upload size={15}/>{__ui("导入 Excel / CSV")}</button>))}
           {__ui(data?.permissions.export && (<button onClick={() => void action(async () => {
-                const r = await fetch(`/api/tables/${table.id}/export`);
+                const params=new URLSearchParams({search:query,status,group:groupBy.join(','),filters:JSON.stringify(columnFilters),columns:gridOrder.join(',')});
+                if(sort){params.set('sort',sort.id);params.set('direction',sort.direction===1?'asc':'desc')}
+                if(hierarchyActive){params.set('planning_hierarchy',planningHierarchy!);params.set('wbs_sort',wbsSort.id);params.set('wbs_direction',wbsSort.direction===1?'asc':'desc')}
+                if(selected.length)params.set('record_ids',selected.join(','));
+                const r = await fetch(`/api/tables/${table.id}/export?${params}`);
                 if (!r.ok)
                     throw Error((await r.json()).error);
                 const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
@@ -509,7 +514,7 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
                 a.download = table.name + ".xlsx";
                 a.click();
                 URL.revokeObjectURL(url);
-            }, "Excel 导出完成")}>
+            }, "Excel 导出完成", false)}>
               <Download size={15}/>{__ui("导出")}</button>))}
           {data?.permissions.manage&&!table.is_mapping&&!table.is_view&&<><button onClick={()=>{copyTableSource(boot.user.id,table);notify(__ui("已复制表，可切换项目后在数据目录粘贴"))}}>{__ui("复制数据表")}</button><button onClick={()=>setDialog("transfer")}>{__ui("跨项目复制或移动数据表")}</button></>}
           <button title={__ui("保存当前筛选视图")} onClick={() => setDialog("view")}>
@@ -535,24 +540,13 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
         {__ui(error ? (<ErrorBox message={__ui(error)}/>) : !data ? (<Loading />) : (<div className="grid-scroll" aria-busy={loading} onClick={e=>{if(e.target===e.currentTarget&&data.permissions.create&&!editOpen)appendRow()}}>
             <table className="data-grid" data-stable-grid="" data-style-key={table.source_table_id||table.id}>
               <thead>
-                <tr>
+                <tr><OrderedGridCells order={gridOrder}>
                   <th className="check-cell" data-style-column="__row">
                     <input type="checkbox" aria-label={__ui("选择本页")} checked={shownRecords.length > 0 &&
                 shownRecords.every((r: any) => selected.includes(r.id))} onChange={(e) => setSelected(e.target.checked ? shownRecords.map((r: any) => r.id) : [])}/>
                   </th>
-                  {wbsGrid&&<th className="wbs-level-column" data-style-column="__level">{__ui('层级 *')}</th>}
-                  {__ui(orderedColumns.map((f: any) => (<th data-style-column={f.id} key={f.id} ref={menu===f.id?openColumnHeader:undefined} draggable onDragStart={e => {e.dataTransfer.setData("text/plain",f.id);e.dataTransfer.effectAllowed="move";setDragColumn(f.id)}} onDragEnd={()=>setDragColumn(null)} onDragOver={(e) => e.preventDefault()} onDrop={() => {
-                    if (!dragColumn || dragColumn === f.id)
-                        return;
-                    setColumnOrder((v) => {
-                        const n = [...v], from = n.indexOf(dragColumn), to = n.indexOf(f.id);
-                        if(from<0||to<0)return v;
-                        n.splice(from, 1);
-                        n.splice(to, 0, dragColumn);
-                        return n;
-                    });
-                    setDragColumn(null);
-                }}>
+                  {wbsGrid&&<th className="wbs-level-column" data-style-column="__level" {...dragProps('__level')}>{__ui('层级 *')}</th>}
+                  {__ui(orderedColumns.map((f: any) => (<th data-style-column={f.id} key={f.id} ref={menu===f.id?openColumnHeader:undefined} {...dragProps(f.id)}>
                       <button className={field?.id === f.id ? "column-selected" : ""} onClick={() => {
                     setField(f);
                     setMenu(menu === f.id ? null : f.id);
@@ -568,9 +562,9 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
                         onEdit={data?.permissions.manage?()=>{setField(f);setMenu(null);setDialog('edit-column')}:undefined}
                         onDelete={data?.permissions.manage?()=>{setField(f);setMenu(null);setDialog('delete-column')}:undefined}/>}
                     </th>)))}
-                  {__ui(relationContext && !loeView && relationColumns.map(column => <th data-style-column={column.id} key={`relation-${column.id}`}>{column.name}</th>))}
-                  <th data-style-column="__status">{__ui("状态")}</th>
-                </tr>
+                  {__ui(relationContext && !loeView && relationColumns.map(column => <th data-style-column={'__plan_'+column.id} key={`relation-${column.id}`} {...dragProps('__plan_'+column.id)}>{column.name}</th>))}
+                  <th data-style-column="__status" {...dragProps('__status')}>{__ui("状态")}</th>
+                </OrderedGridCells></tr>
               </thead>
               <tbody>
                 {__ui(displayItems.map((item,itemIndex)=>item.group ? <Fragment key={`wbs-${item.group.id||'none'}`}>
@@ -592,7 +586,7 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
                           </td>
                         </tr>))}
                     {!insertAfter&&insertBefore===r.id&&inlineRow}
-                    {__ui(inlineEditing?.id === r.id ? (<InlineRecordRow key={r.id} table={table} columns={orderedColumns} record={inlineEditing} rowNumber={(page-1)*50+rowIndex+1} rowClass={(selected.includes(r.id)?"selected ":"")+(planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?"wbs-band":"")} rowStyle={planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?bandStyle(wbsById.get(r.id)!.depth):undefined} allowCancel leadingCells={wbsGrid?<td className="wbs-level-column">{wbsById.has(r.id)?__uiFormat('第{0}层',[wbsById.get(r.id)!.depth+1]):'—'}</td>:null} cellInset={(f:any)=>planningHierarchy==='wbs'&&hierarchyActive&&f.id==='name'&&wbsById.has(r.id)?8+wbsById.get(r.id)!.depth*18+26:undefined} fieldClass={(f:any)=>f.id==='name'&&r.status==='approved'&&criticalRecords.has(r.id)?'plan-critical-name':f.id==='name'&&r.status==='approved'&&nearCriticalRecords.has(r.id)?'plan-near-critical-name':''} focusField={inlineEditing._focusField} extraCells={relationContext&&!loeView ? <PlanRelationCells record={r} context={relationContext} onResourceChange={refreshRelations}/> : null} onCancel={() => setInlineEditing(null)} onSaved={()=>finishInline(false)}/>) : (<tr key={r.id} data-sheet-record={r.id} className={(selected.includes(r.id)?"selected ":"")+(planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?"wbs-band":"")} style={planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?bandStyle(wbsById.get(r.id)!.depth):undefined}>
+                    {__ui(inlineEditing?.id === r.id ? (<InlineRecordRow columnOrder={gridOrder} key={r.id} table={table} columns={orderedColumns} record={inlineEditing} rowNumber={(page-1)*50+rowIndex+1} rowClass={(selected.includes(r.id)?"selected ":"")+(planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?"wbs-band":"")} rowStyle={planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?bandStyle(wbsById.get(r.id)!.depth):undefined} allowCancel leadingCells={wbsGrid?<td className="wbs-level-column">{wbsById.has(r.id)?__uiFormat('第{0}层',[wbsById.get(r.id)!.depth+1]):'—'}</td>:null} cellInset={(f:any)=>planningHierarchy==='wbs'&&hierarchyActive&&f.id==='name'&&wbsById.has(r.id)?8+wbsById.get(r.id)!.depth*18+26:undefined} fieldClass={(f:any)=>f.id==='name'&&r.status==='approved'&&criticalRecords.has(r.id)?'plan-critical-name':f.id==='name'&&r.status==='approved'&&nearCriticalRecords.has(r.id)?'plan-near-critical-name':''} focusField={inlineEditing._focusField} extraCells={relationCells(r)} onCancel={() => setInlineEditing(null)} onSaved={()=>finishInline(false)}/>) : (<tr key={r.id} data-sheet-record={r.id} className={(selected.includes(r.id)?"selected ":"")+(planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?"wbs-band":"")} style={planningHierarchy==='wbs'&&hierarchyActive&&wbsById.has(r.id)?bandStyle(wbsById.get(r.id)!.depth):undefined}><OrderedGridCells order={gridOrder}>
                         <td className="check-cell sheet-row-header">
                           {data.permissions.create&&!editOpen&&<RowInsertHandle onInsert={()=>insertRow(r)}/>}
                           {data.permissions.create&&!editOpen&&planningHierarchy==='activity'&&hierarchyActive&&(!displayItems[itemIndex+1]||displayItems[itemIndex+1].group)&&
@@ -606,10 +600,10 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
                         : s.filter((id) => id !== r.id))}/>
                         </td>
                         {wbsGrid&&<td className="wbs-level-column">{wbsById.has(r.id)?wbsLevelSelect(r,wbsById.get(r.id)!.depth):'—'}</td>}
-                        {__ui(orderedColumns.map((f: any) => (<td key={f.id} data-sheet-field={f.id} tabIndex={0} style={planningHierarchy==='wbs'&&hierarchyActive&&f.id==='name'?{minWidth:Math.max(160,160+(wbsById.get(r.id)?.depth??0)*18)}:undefined} title={f.image_upload?f.name:r.references?.[f.id]?r.references[f.id].items.map((v:any)=>v.label).join("；"):displayValue(r.data[f.id])} className={[numericTypes.includes(f.type)?"numeric":"",f.id==='name'&&r.status==='approved'&&criticalRecords.has(r.id)?"plan-critical-name":f.id==='name'&&r.status==='approved'&&nearCriticalRecords.has(r.id)?"plan-near-critical-name":""].filter(Boolean).join(" ")} onDoubleClick={()=>{
- if(!editOpen&&!f.derived_reference&&f.type!=='formula'&&!isSystemField(f)&&!f.auto_increment&&(!f.lifecycle||f.lifecycle==='active')&&data.permissions.write&&editableRecord(table,r.status)&&(!r.lifecycle||r.lifecycle==='active')&&!r.references?.[f.id]?.restricted){setInlineCreate(false);setInlineEditing({...r,_focusField:f.id});}
- }} onClick={()=>{
- if(!editOpen&&(isReference(f)||f.image_upload)&&data.permissions.write&&editableRecord(table,r.status)&&(!r.lifecycle||r.lifecycle==="active")&&!r.references?.[f.id]?.restricted){setInlineCreate(false);setInlineEditing({...r,_focusField:f.id});}
+                        {__ui(orderedColumns.map((f: any) => (<td key={f.id} data-sheet-field={f.id} tabIndex={0} style={planningHierarchy==='wbs'&&hierarchyActive&&f.id==='name'?{minWidth:Math.max(160,160+(wbsById.get(r.id)?.depth??0)*18)}:undefined} title={f.image_upload?f.name:r.references?.[f.id]?r.references[f.id].items.map((v:any)=>v.label).join("；"):displayValue(r.data[f.id])} className={[numericTypes.includes(f.type)?"numeric":"",f.id==='name'&&r.status==='approved'&&criticalRecords.has(r.id)?"plan-critical-name":f.id==='name'&&r.status==='approved'&&nearCriticalRecords.has(r.id)?"plan-near-critical-name":""].filter(Boolean).join(" ")} onDoubleClick={e=>{
+ if(!editOpen&&!f.derived_reference&&f.type!=='formula'&&!isSystemField(f)&&!f.auto_increment&&(!f.lifecycle||f.lifecycle==='active')&&data.permissions.write&&editableRecord(table,r.status)&&(!r.lifecycle||r.lifecycle==='active')&&!r.references?.[f.id]?.restricted){setInlineCreate(false);setInlineEditing({...r,_focusField:f.id,_rowHeight:e.currentTarget.parentElement?.getBoundingClientRect().height});}
+ }} onClick={e=>{
+ if(!editOpen&&(isReference(f)||f.image_upload)&&data.permissions.write&&editableRecord(table,r.status)&&(!r.lifecycle||r.lifecycle==="active")&&!r.references?.[f.id]?.restricted){setInlineCreate(false);setInlineEditing({...r,_focusField:f.id,_rowHeight:e.currentTarget.parentElement?.getBoundingClientRect().height});}
  }}>
                             {__ui(f.image_upload?<PhotoValue value={r.data[f.id]} name={f.name}/>:planningHierarchy==='wbs' && hierarchyActive && f.id==='name' && wbsById.has(r.id) ? <span className="wbs-name" style={{paddingLeft:wbsById.get(r.id)!.depth*18}}>{branchToggle(r.id,r.data.code||r.data.name,childrenOf.has(r.id))}{displayValue(r.data[f.id])}</span> : planningHierarchy==='activity' && f.id==='wbs' && !r.references?.wbs?.restricted && wbsById.has(r.data.wbs?.[0]) ? <span className="wbs-linked-name">{[wbsById.get(r.data.wbs[0])!.code,wbsById.get(r.data.wbs[0])!.name].filter(Boolean).join(' · ')}</span> : r.data[f.id] === null ||
                             r.data[f.id] === undefined ? (<span className="muted">—</span>) : typeof r.data[f.id] === "boolean" ? (r.data[f.id] ? ("是") : ("否")) : r.references?.[f.id] ? (r.references[f.id].items
@@ -619,14 +613,14 @@ export function RecordGrid({ table, mode, headingTools, createRequest, openRecor
                                 ? "（部分关联不可见）"
                                 : "")) : (displayValue(r.data[f.id])))}
                           </td>)))}
-                        {__ui(relationContext && !loeView && <PlanRelationCells record={r} context={relationContext} onResourceChange={refreshRelations}/>)}
-                        <td>
+                        {relationCells(r)}
+                        <td data-grid-column="__status">
                           {data.permissions.confirm&&r.status!=='pending'&&(!r.lifecycle||r.lifecycle==='active')?<select className={'record-status-select '+r.status} aria-label={__uiFormat('第{0}行数据状态',[(page-1)*50+rowIndex+1])} value={r.status} disabled={statusBusy} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onChange={e=>void changeStatus([r],e.target.value)}>
                             {r.status==='rejected'&&<option value="rejected" disabled>{__ui('退回')}</option>}
                             <option value="draft">{__ui('草稿')}</option><option value="approved">{__ui('有效')}</option><option value="obsolete">{__ui('作废')}</option>
                           </select>:<span className={"status "+r.status}>{__ui(({draft:"草稿",pending:"待审批",approved:"有效",rejected:"退回",obsolete:"作废"} as any)[r.status]||r.status)}</span>}
                         </td>
-                      </tr>))}
+                      </OrderedGridCells></tr>))}
                     {insertAfter===r.id&&inlineRow}
                   </Fragment>))(item.r,item.rowIndex!)))}
                 {!insertAfter&&inlineRow && (!insertBefore||!shownRecords.some(r=>r.id===insertBefore)) && (!inlineGroup||!hierarchyActive) && inlineRow}

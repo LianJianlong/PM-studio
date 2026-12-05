@@ -1,3 +1,5 @@
+import UserAvatar,{AvatarContent} from './UserAvatar';
+import SearchableSelect from './SearchableSelect';
 import {Fragment} from 'react';
 import LoginAppearanceSettings from './LoginAppearanceSettings';
 import PaneResize, {usePaneWidth, paneStyle} from './PaneResize';
@@ -249,7 +251,7 @@ export default function App() {
             </div>
             <div className="context-picker">
               <span>{__ui(text("工作空间", "Workspace"))}</span>
-              <select aria-label={__ui("工作空间")} value={workspaceId} onChange={async (e) => {
+              <SearchableSelect aria-label={__ui("工作空间")} value={workspaceId} onChange={async (e) => {
             const next = e.target.value;
             if (!(await canLeave()))
                 return;
@@ -259,11 +261,11 @@ export default function App() {
                 {__ui(availableWorkspaces.map((w: any) => (<option key={w.id} value={w.id}>
                     {w.name}
                   </option>)))}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="context-picker">
               <span>{__ui("项目")}</span>
-              <select aria-label={__ui("项目")} value={project?.id || ""} onChange={async (e) => {
+              <SearchableSelect aria-label={__ui("项目")} value={project?.id || ""} onChange={async (e) => {
             const next = e.target.value;
             if (await canLeave())
                 setProject(next);
@@ -272,7 +274,7 @@ export default function App() {
                 {__ui(projects.map((p: any) => (<option key={p.id} value={p.id}>
                     {p.name}
                   </option>)))}
-              </select>
+              </SearchableSelect>
             </div>
             <button className="icon-button create-menu" title={__ui("创建工作空间或项目")} aria-label={__ui("创建工作空间或项目")} onClick={() => setDialog("create")}>
               <Plus size={20}/>
@@ -293,7 +295,7 @@ export default function App() {
         }}/>
             <div className="user-menu">
               <button className="avatar" onClick={() => setDialog("account")} title={__ui(text("个人设置", "Personal settings"))} aria-label={__ui(text("个人设置", "Personal settings"))}>
-                {boot.user.name[0]}
+                {<AvatarContent value={boot.user.avatar} name={boot.user.name}/>}
               </button>
               <button className="text-button" onClick={() => setDialog("account")}>
                 {boot.user.username}
@@ -312,7 +314,7 @@ export default function App() {
               </button>
             </div>
             <div className="mobile-context-switch">
-              <label>{__ui("工作空间")}<select aria-label={__ui("手机工作空间")} value={workspaceId} onChange={async (event) => {
+              <label>{__ui("工作空间")}<SearchableSelect aria-label={__ui("手机工作空间")} value={workspaceId} onChange={async (event) => {
             const next = event.target.value;
             if (await canLeave()) {
                 setWorkspace(next);
@@ -322,9 +324,9 @@ export default function App() {
                   {__ui(availableWorkspaces.map((w: any) => (<option key={w.id} value={w.id}>
                       {w.name}
                     </option>)))}
-                </select>
+                </SearchableSelect>
               </label>
-              <label>{__ui("项目")}<select aria-label={__ui("手机项目")} value={project?.id || ""} onChange={async (event) => {
+              <label>{__ui("项目")}<SearchableSelect aria-label={__ui("手机项目")} value={project?.id || ""} onChange={async (event) => {
             const next = event.target.value;
             if (await canLeave())
                 setProject(next);
@@ -333,7 +335,7 @@ export default function App() {
                   {__ui(projects.map((p: any) => (<option key={p.id} value={p.id}>
                       {p.name}
                     </option>)))}
-                </select>
+                </SearchableSelect>
               </label>
             </div>
             <nav id="main-navigation">
@@ -442,12 +444,13 @@ export default function App() {
           </Modal>))}
         {__ui(dialog === "account" && (<Modal title={__ui(text("个人设置", "Personal settings"))} onClose={() => setDialog("")}>
             <div className="account-summary">
-              <div className="avatar">{boot.user.name[0]}</div>
+              <div className="avatar">{<AvatarContent value={boot.user.avatar} name={boot.user.name}/>}</div>
               <div>
                 <strong>{boot.user.name}</strong>
                 <p>{boot.user.username}</p>
               </div>
             </div>
+            <UserAvatar value={boot.user.avatar} name={boot.user.name} onSaved={()=>refreshBoot()}/>
             <section className="preferences-section">
               <h3>{__ui(text("界面偏好", "Appearance & language"))}</h3>
               <div className="preferences-grid">
@@ -470,10 +473,11 @@ export default function App() {
                 </Field>
                 <Field label={__ui(text("主题色", "Accent color"))}>
                   <select aria-label={__ui(text("主题色", "Accent color"))} value={preferences.accent} onChange={(e) => updatePreferences({
-                accent: e.target.value as "green" | "blue",
+                accent: e.target.value as "green" | "blue" | "spring",
             })}>
                     <option value="green">{__ui(text("翡翠绿", "Emerald"))}</option>
                     <option value="blue">{__ui(text("湖泊蓝", "Ocean blue"))}</option>
+                    <option value="spring">{__ui(text("新芽绿", "Spring green"))}</option>
                   </select>
                 </Field>
                 <Field label={__ui(text("显示密度", "Display density"))}>

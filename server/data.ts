@@ -1,3 +1,5 @@
+import {gridColumnOrder} from '../shared/grid-column-order.ts';
+import {orderedOutputColumns,parseOutputOrder} from '../shared/table-output.ts';
 import {planFilterColumns,planFilterValues} from '../shared/plan-filter-values.ts';
 import {parseColumnFilters,matchesColumnFilters,statusFilterColumn} from '../shared/column-filters.ts';
 import {LOE} from '../shared/loe.ts';
@@ -222,7 +224,7 @@ data.post("/tables/:table/columns", async (req, res) => {
   });
   res.json({ ok: true });
 });
-data.get("/tables/:table/records", async (req, res) => {
+export async function readRecordView(req:any, allRows=false) {
   const requestedTable = id.parse(req.params.table);
   const view = await getPublicView(req.user.id, requestedTable);
   if (view) {
@@ -291,8 +293,8 @@ data.get("/tables/:table/records", async (req, res) => {
         sort,
         direction === "asc" ? 1 : -1,
       ),
-      pageRows = ordered.slice((page - 1) * 50, page * 50);
-    res.json({
+      pageRows = allRows ? ordered : ordered.slice((page - 1) * 50, page * 50);
+    return ({
       table: view,
       rows: pageRows,
       ...(groups.length
@@ -309,7 +311,6 @@ data.get("/tables/:table/records", async (req, res) => {
         export: false,
       },
     });
-    return;
   }
   const mapping = (
     await pool.query(
@@ -369,7 +370,7 @@ data.get("/tables/:table/records", async (req, res) => {
   const wbsLevelAllowed=wbsLevelRequested&&!mapping&&(await pool.query("SELECT 1 FROM planning_tables WHERE table_id=$1 AND kind='wbs'",[table.id])).rowCount;
   const filterableColumns=[...(wbsLevelAllowed?[{id:'__wbs_level',name:'层级',type:'int32'}]:[]),...columns,...(planFilterContext?planFilterColumns:[]),statusFilterColumn];
   const filters=parseColumnFilters(req.query.filters,filterableColumns);
-  const limit = 50;
+  const limit = allRows ? 10001 : 50;
   let query = "FROM records r JOIN users u ON u.id=r.created_by WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND "+recordVisibilitySql(a,'$2');
   const params:any[]=[table.id,req.user.id];
   if(mapping)query+=" AND r.status='approved'";
@@ -397,6 +398,7 @@ data.get("/tables/:table/records", async (req, res) => {
     pool.query(`SELECT count(*)::int AS total ${query}`, params),
   ]);
   if(filters.conditions.length)requireThat(count.rows[0].total<=10000,400,'列筛选最多处理10000条，请先用搜索或状态缩小范围');
+  if(allRows)requireThat(count.rows[0].total<=10000,400,"当前导出上限为10000行，请缩小数据范围");
   let projected = await projectReferenceRows(req.user.id, table, a, rows.rows),
     statistics: any = {};
   const filterLevels=new Map<string,number>();
@@ -437,7 +439,7 @@ data.get("/tables/:table/records", async (req, res) => {
       const visibleNodes=new Set(wbsHierarchy.map(node=>node.id));
       wbsWithActivities=[...new Set<string>(projected.map(row=>row.data.wbs?.[0]).filter(id=>visibleNodes.has(id)))];
     }
-    projected = projected.slice((page - 1) * limit,page * limit);
+    if(!allRows)projected = projected.slice((page - 1) * limit,page * limit);
   } else if (groups.length || sortField) {
     requireThat(
       count.rows[0].total <= 10000,
@@ -451,12 +453,12 @@ data.get("/tables/:table/records", async (req, res) => {
       sortField,
       sortDirection === "asc" ? 1 : -1,
     );
-    projected = ordered.slice((page - 1) * limit, page * limit);
+    projected = allRows ? ordered : ordered.slice((page - 1) * limit, page * limit);
     if (groups.length)
       statistics = tableStatistics(ordered.filter(r=>r.status==='approved'), columns, groups, projected);
   }
-  if(filters.conditions.length&&!planningHierarchy&&!groups.length&&!sortField)projected=projected.slice((page-1)*limit,page*limit);
-  res.json({
+  if(!allRows&&filters.conditions.length&&!planningHierarchy&&!groups.length&&!sortField)projected=projected.slice((page-1)*limit,page*limit);
+  return ({
     rows: projected,
     ...(planningHierarchy ? {wbsHierarchy,wbsSortName,wbsWithActivities} : {}),
     ...statistics,
@@ -499,7 +501,8 @@ data.get("/tables/:table/records", async (req, res) => {
       export: !mapping && (canManage(a) || a.can_export),
     },
   });
-});
+}
+data.get("/tables/:table/records", async(req,res)=>{res.json(await readRecordView(req));});
 data.post("/tables/:table/records", async (req, res) => {
   const input = z.record(z.string(), z.unknown()).parse(req.body.data);
   const before=id.optional().parse(req.body.insert_before),after=id.optional().parse(req.body.insert_after);
@@ -968,22 +971,21 @@ data.get("/tables/:table/export", async (req, res) => {
     id.parse(req.params.table),
   );
   requireThat(canManage(a) || a.can_export);
-  const own = !canManage(a) && a.row_scope === "own";
-  const rows = (
-    await pool.query(
-      "SELECT r.* FROM records r WHERE table_id=$1 AND lifecycle<>'deleted' AND "+recordVisibilitySql(a,'$2')+" ORDER BY created_at ASC,id ASC LIMIT 10001",
-      [table.id,req.user.id],
-    )
-  ).rows;
+  const result=await readRecordView({...req,query:{...req.query,page:'1'}},true);
+  requireThat(result.permissions.export,403,'当前账号没有导出权限');
+  let projected=result.rows;
+  const selected=z.string().max(400000).optional().parse(req.query.record_ids);
+  if(selected){const ids=z.array(z.uuid()).max(10000).parse(selected.split(','));const wanted=new Set(ids);projected=projected.filter((r:any)=>wanted.has(r.id));requireThat(projected.length===wanted.size,400,'部分所选记录不在当前筛选范围，请重新选择');}
+  const rows=projected;
+  const requestedColumns=parseOutputOrder(req.query.columns),requested=new Set(requestedColumns);
+  const plan=requestedColumns.some(id=>id.startsWith('__plan_'))?await readPlanRelations(req.user.id,table.id,!!req.user.system_admin):null;
+  const derived=plan?planFilterColumns.filter(c=>requested.has(c.id)):[];
+  const fields=[{id:'__status',name:'状态',type:'text'},...result.table.columns,...derived,...(requested.has('__level')&&result.wbsHierarchy?[{id:'__level',name:'层级',type:'int32'}]:[])];
+  const cols=orderedOutputColumns<any>(fields,gridColumnOrder(requestedColumns,fields.map((f:any)=>f.id)));
+  const levels=new Map((result.wbsHierarchy||[]).map((node:any)=>[node.id,node.depth+1]));
+  projected=projected.map((r:any)=>({...r,data:{...r.data,...(plan?planFilterValues(r.id,plan):{}),__status:({draft:'草稿',approved:'有效',obsolete:'作废',pending:'待审批',rejected:'退回'} as any)[r.status]||r.status,__level:levels.get(r.id)||'—'}}));
   requireThat(
-    rows.length <= 10000,
-    400,
-    "当前导出上限为10000行，请缩小数据范围",
-  );
-  const cols = visibleColumns(a, table);
-  const projected = await projectReferenceRows(req.user.id, table, a, rows);
-  requireThat(
-    rows.every((r) =>
+    projected.every((r:any) =>
       cols.every((f: any) => displayValue(r.data[f.id]).length <= 32767),
     ),
     400,
@@ -991,21 +993,17 @@ data.get("/tables/:table/export", async (req, res) => {
   );
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("数据");
-  sheet.columns = [
-    ...cols.map((f: any) => ({ header: f.name, key: f.id, width: 22 })),
-    { header: "状态", key: "_status", width: 14 },
-  ];
+  sheet.columns = cols.map((f:any)=>({header:f.name,key:f.id,width:f.id==='__status'?14:22}));
   for (const r of projected)
     sheet.addRow({
       ...Object.fromEntries(
         Object.entries(r.data).map(([key, value]) => [
           key,
-          typeof value === "object" && value !== null
-            ? displayValue(value)
-            : value,
+          isReference(cols.find((f:any)=>f.id===key)||{type:'text'})
+            ? (r.references?.[key]?.items||[]).map((item:any)=>item.label===item.id?'关联记录':item.label).join('；')+(r.references?.[key]?.restricted?'（部分关联不可读取）':'')
+            : typeof value === "object" && value !== null ? displayValue(value) : value,
         ]),
       ),
-      _status: r.status,
     });
   sheet.getRow(1).font = { bold: true };
   sheet.views = [{ state: "frozen", ySplit: 1 }];

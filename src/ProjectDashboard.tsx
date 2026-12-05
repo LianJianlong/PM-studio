@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import DashboardLedger from './DashboardLedger';
 import {formatUiTemplate as __uiFormat} from "./i18n";
 import { useInterface } from "./Preferences";
@@ -173,7 +174,7 @@ export default function ProjectDashboard() {
               <input name="name" required defaultValue={edit.name} maxLength={120}/>
             </Field>
             <Field label={__ui("数据源（原表或public视图）")}>
-              <select value={mappingId} required onChange={(e) => setMappingId(e.target.value)}>
+              <SearchableSelect value={mappingId} required onChange={(e) => setMappingId(e.target.value)}>
                 <option value="">{__ui("选择public视图")}</option>
                 {__ui(folder.tables.map((m: any) => (<option value={m.id} key={m.id}>
                     {m.name}
@@ -182,7 +183,7 @@ export default function ProjectDashboard() {
                 .filter((d) => !d.is_view)
                 .map((d) => (<option key={d.id} value={d.id}>{__ui("原表 ·")}{__ui(d.department)} · {d.name}
                     </option>)))}
-              </select>
+              </SearchableSelect>
             </Field>
             {__ui(mapping?.is_view ? (<p className="help">{__ui("统计此视图的全部查询结果；源记录状态与筛选条件在视图设计中设置。")}</p>) : (<Field label={__ui("统计范围")}>
                 <select name="status" defaultValue={edit.config?.status || "approved"}>

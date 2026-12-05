@@ -9,7 +9,7 @@ export default function ActivityResourceCell({activity,context,onChanged}:{activ
  const writable=!!activity?.can_assign_resources;
  function choose(id:string){setSelected(id);setQuantity(String(allocations.find(a=>a.resource_id===id)?.quantity||'1'))}
  async function updated(){if(onChanged)await onChanged();else reload();notify(ui('作业资源分配已更新'))}
- return <td className="plan-resource-cell" title={text||ui('未分配资源')} onDoubleClick={e=>e.stopPropagation()}>
+ return <td data-grid-column="__plan_resource_allocations" className="plan-resource-cell" title={text||ui('未分配资源')} onDoubleClick={e=>e.stopPropagation()}>
   <button type="button" className="plan-resource-trigger" disabled={!activity} aria-label={ui('资源分配')+' '+(activity?.code||'')} onClick={e=>{e.stopPropagation();choose(allocations[0]?.resource_id||resources[0]?.id||'');setOpen(true)}}>{text||ui(writable?'分配资源':'未分配资源')}</button>
   {open&&<Modal title={ui('作业资源分配')} onClose={()=>setOpen(false)}>
    <p>{activity.code} · {activity.name}</p><p className='help'>{ui('此处修改原计划分配；进行中剩余投入请使用排程设置与检查中的工期资源联动。')}</p>

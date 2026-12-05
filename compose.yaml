@@ -16,7 +16,7 @@ services:
       retries: 30
   migrate:
     build: .
-    image: pm-studio-app
+    image: ${STUDIO_IMAGE:-pm-studio-app:local}
     command: [node_modules/.bin/tsx, server/migrate.ts]
     environment:
       RUN_MIGRATIONS: "true"
@@ -30,10 +30,11 @@ services:
       db:
         condition: service_healthy
   app:
-    image: pm-studio-app
+    pull_policy: never
+    image: ${STUDIO_IMAGE:-pm-studio-app:local}
     restart: unless-stopped
     init: true
-    ports: ["127.0.0.1:9090:9090"]
+    ports: ["127.0.0.1:${STUDIO_HTTP_PORT:-9090}:9090"]
     environment:
       DATABASE_URL: postgresql://studio_app:${APP_DB_PASSWORD}@db:5432/project_studio
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}

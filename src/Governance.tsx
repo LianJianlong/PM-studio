@@ -134,7 +134,7 @@ function Settings() {
               <input name="username" required pattern="[a-zA-Z0-9_.\-]{3,40}" autoComplete="off"/>
             </Field>
             <Field label={__ui("初始密码（首次登录必须修改）")}>
-              <input name="password" type="password" minLength={12} defaultValue="" maxLength={128} required autoComplete="new-password"/>
+              <input name="password" type="password" minLength={12} maxLength={128} required autoComplete="new-password"/>
             </Field>
             <p className="help">{__ui("账号创建后默认没有项目数据权限，请通过安全渠道将初始密码告知用户。")}</p>
           </Form>
@@ -150,7 +150,7 @@ function Settings() {
                 notify("密码已重置，原会话已失效");
             }}>
             <Field label={__ui("新密码")}>
-              <input name="password" type="password" minLength={12} defaultValue="" maxLength={128} required/>
+              <input name="password" type="password" minLength={12} maxLength={128} required/>
             </Field>
           </Form>
         </Modal>))}

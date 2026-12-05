@@ -564,7 +564,7 @@ select[multiple] {
   margin: 0;
 }
 .stage-line span.current {
-  background: #00876b;
+  background: var(--green);
   color: #fff;
   font-weight: 600;
 }

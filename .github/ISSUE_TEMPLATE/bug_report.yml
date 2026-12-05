@@ -1,0 +1,20 @@
+name: Bug report / 问题反馈
+description: Report a reproducible problem using fictional data.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Release, OS and browser / 版本、系统、浏览器
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include expected and actual behavior. No private data or credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted screenshots or logs / 脱敏截图或日志

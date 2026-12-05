@@ -2,189 +2,153 @@
 
 # PM studio
 
-**A project manager’s workspace, built from real project needs.**  
-**一个项目经理，从实际管理需求出发做的项目管理工具。**
+### From scattered spreadsheets to connected project delivery.
+### 从分散的表格，走向关联的项目交付。
 
-[English](#english) · [简体中文](#简体中文) · [Apache-2.0](LICENSE) · **V0.62.29**
+Open-source, self-hosted project management for engineering & construction teams.
 
-![PM studio: flexible tables, connected plans and shared project context](docs/images/pm-studio-overview.svg)
+[**Product tour · 产品导览**](https://lianjianlong.github.io/PM-studio/) · [**90-second screen tour · 90秒导览**](https://lianjianlong.github.io/PM-studio/images/pm-studio-tour.mp4) · [**Latest release · 最新版本**](https://github.com/LianJianlong/PM-studio/releases/latest) · [**中文介绍**](#简体中文)
+
+[![CI](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml)
+**Apache-2.0 · Chinese / English · V0.62.38 · Early access**
 
 </div>
 
-## English
+![Actual PM studio interface: project overview with fictional display data](docs/images/screenshots/01-overview.png)
 
-### Why I built this
+*Actual deployed interface, captured in a read-only browser with fictional display data. No private project records, identities, credentials or uploaded images are included. The product tour is a screenshot walkthrough, not a hosted application.*
 
-I am a project manager who does not know how to code. I built PM studio with AI assistance, starting from problems I encounter in project work: scattered spreadsheets, disconnected schedules, repeated reporting and information that is difficult to trace.
+## Why this exists
 
-This is a practical project management tool for **small teams** who want to organize their work, share consistent information and **improve project management efficiency**. Its roots are in engineering and construction, but its **highly customizable tables** make it adaptable to different team workflows.
+I am a project manager without a coding background. With AI assistance, I built the tool I wanted for day-to-day engineering work: one place to connect the schedule, site records, procurement, resources and reports.
 
-This is a developing project. You are welcome to study the code, try it with fictional data, report problems and help improve it.
+If your team manages work in many spreadsheets, you may recognize the problem: each file looks reasonable, while the links between them disappear. PM studio makes those relationships explicit and lets teams customize tables around how they actually work.
 
-### Features
+**The goal is practical: less repeated entry, clearer project information, and better project-management efficiency for small teams.** This is an evolving project, not a claim of full Primavera P6 parity or a production certification. Try it with fictional data and help shape it.
 
-| Area | What you can do |
-| --- | --- |
-| **Customizable tables** | Custom columns/types, required fields, automatic codes, formulas, references, filters, grouping, column widths, inline editing, import/export and printable forms. |
-| **Planning** | Hierarchical WBS, activities and dependencies, project calendars, CPM, float, baselines, Gantt and time-scaled network diagrams. |
-| **Resources and cost** | Resource pools, assignments, load checks, time-phased curves, unit prices, planned/actual/remaining cost and earned-value calculations. |
-| **Reports and approvals** | Reusable templates across nine business categories, recurring generation, snapshots, printable forms and approval workflows. |
-| **Team workspace** | Organization charts, files, calendar, documents, Markdown notes, offline draw.io and practical reference tools. |
-| **AI assistance** | Authorized data queries, linked-record analysis and proposed changes with preview and final confirmation. Document writing has a separate entry point. |
-| **Control and traceability** | Workspace/project isolation, roles, record-status confirmation, audit logs, backup settings and business-rule checks. |
+## Three connected workflows
 
-The interface supports **Chinese and English**. PostgreSQL schema, migrations, reusable templates and business calculations are included.
+| Start with… | Connect it to… | See the result in… |
+|---|---|---|
+| WBS, activities and dependencies | Project calendar, progress and resource assignments | Gantt, criticality, resource load and cost |
+| Daily records, procurement, safety and quality | Explicit table references and authorized status confirmation | Shared views, project overview and reports |
+| A question or writing task | Authorized project data; optional configured AI provider | An answer or a proposed change, with review before writes |
 
-### Connected information
+### 1. Tables you can shape around your project
 
-![PM studio data flow: templates, records, planning, analysis and confirmation](docs/images/pm-studio-flow.svg)
+Custom columns and types, formulas, references, filters, grouping, automatic codes, drag-and-drop column order, column widths, inline editing, import/export and printable forms. Required fields stay visible; authorized supervisors confirm record status before shared calculations.
 
-Tables can connect people, procurement, activities, resources and reports through explicit references. Users only access authorized information. Draft records require an authorized status confirmation before shared use and calculations. AI queries are read-only by default; proposed business writes need explicit review and confirmation. AI writing edits documents only.
+![Actual data-entry interface with fictional display data](docs/images/screenshots/05-data-entry.png)
 
-Both images are **conceptual illustrations with fictional content**, not screenshots of a live project.
+### 2. A plan connected to the work breakdown
 
-### Quick start — Docker
+Hierarchical WBS up to 50 levels; activities and logical relationships; project calendars; CPM, float and criticality; constraints; baselines; resource assignments and time-phased analysis. Gantt reads the activity data, with a compact timeline by default and optional full columns.
 
-Requirements: **Node.js 22**, Docker Engine/Desktop and **Compose v2**.
+![WBS and activity records in the actual interface, fictional display data](docs/images/screenshots/02-activities.png)
+
+![Compact Gantt with WBS, task bars and dependency arrows, fictional display data](docs/images/screenshots/03-gantt.png)
+
+### 3. Resources, cost and reports in the same workspace
+
+Review assignments and cost together. For duration-based assignments, **planned cost = unit rate × daily assigned quantity × working duration**. Actual and remaining quantities/cost use their separate recorded inputs; do not treat progress-based estimates as accounting actuals.
+
+Reports are grouped into progress, safety, quality, procurement, inventory, issues, commercial, finance and people. Templates support reporting periods, charts, tables, assessments, printing and recurring generation.
+
+![Actual cost interface with fictional display data](docs/images/screenshots/04-cost.png)
+
+![Actual report preview with fictional display data](docs/images/screenshots/06-reports.png)
+
+<details><summary>More capabilities and boundaries</summary>
+
+- Workspace/project isolation, roles and table/record permissions, audit logs, record-status confirmation and backups.
+- Separate AI assistant and AI writing entry points. Read-only queries by default. Business writes require opt-in, preview and final confirmation; AI writing changes documents rather than business tables.
+- Documents, Markdown notes with recovery caches, offline draw.io, files, calendar and organization charts.
+- MD debounced autosave; documents check dirty content every two minutes. Browser recovery storage is not a server backup.
+- Optional Ollama and supported cloud model protocols. No API keys, model weights or paid AI quota are included.
+- External database connection configuration is an interface/reservation feature; selecting a target does **not** yet relocate all workspace data. The standard deployment uses PostgreSQL.
+- Public-view and calculation results still depend on source permissions, effective-record status and the configured business rules.
+
+</details>
+
+## Quick start
+
+Requires **Docker Engine/Desktop with Compose v2+** and **Node.js 22+** on the host. Clone or download the source, then:
+
+```sh
+git clone https://github.com/LianJianlong/PM-studio.git
+cd PM-studio
+node scripts/quickstart.mjs
+```
+
+Open **http://localhost:9090**. Initial random credentials are in **`secrets/initial-accounts.txt`**; keep this file private and change passwords after first use. The script generates private configuration only when missing, builds the application inside Docker, initializes PostgreSQL, and waits for application health. A host `npm install` is not required for this path.
+
+If port 9090 is occupied:
+
+```sh
+node scripts/quickstart.mjs --port 9190 --project pm-studio
+```
+
+Create a workspace/project and apply the standard templates. A fresh installation does not contain customer data or pre-created department accounts. Approval templates without assigned approvers stay **disabled** until an administrator configures them.
+
+For a **fresh disposable installation only**, you may create a fictional hospital example:
+
+```sh
+# Default port. Refuses an installation that already contains projects.
+node scripts/seed-demo.mjs --confirm-demo
+```
+
+For a non-default port, set `STUDIO_HTTP_PORT` before running the seeder. For normal business use, enter your own records instead.
+
+[中文安装指南](docs/INSTALL.zh-CN.md) · [Native PostgreSQL setup](docs/INSTALL.md) · [Verification scope](docs/SOURCE_EXPORT.md)
+
+### Keep your data
+
+PostgreSQL and backups use Docker volumes. `docker compose stop` stops services without deleting data. **Do not use `docker compose down -v` on a business installation:** it deletes its volumes. Preserve `.env` and encryption configuration securely; test backup and restore before remote use.
+
+Default binding is local-only. Remote deployment requires HTTPS, appropriate proxy/origin configuration, secure cookies, changed initial passwords and your own backup policy. [Security guidance](SECURITY.md).
+
+## Help make the first ten minutes better
+
+We are looking for early feedback from project managers, planners and small engineering teams:
+
+1. Can you install and log in?
+2. Can you create a project and enter your first WBS/activity?
+3. Where does the workflow feel confusing or slow?
+
+[**Share first-run feedback**](https://github.com/LianJianlong/PM-studio/issues/new?template=first-run.yml) · [Report a bug](https://github.com/LianJianlong/PM-studio/issues/new?template=bug_report.yml) · [Contribution guide](CONTRIBUTING.md) · [Discussions](https://github.com/LianJianlong/PM-studio/discussions)
+
+Use fictional examples and redacted screenshots. Never submit passwords, keys, private project files or personal records. Stars help others discover the project; useful feedback and real pilot experience help it improve.
+
+## Development and documentation
 
 ```sh
 npm ci
-node scripts/setup-env.mjs
-docker compose up -d --build
-```
-
-Open **http://localhost:9090**. Unique random initial credentials for `admin` and `superadmin` are written to `secrets/initial-accounts.txt`; change them after first use. Never publish that file or generated environment files.
-
-The migration service initializes the database structure and administrator accounts. `SEED_DEMO=false` by default: **no original user or project records** are imported. Apply reusable templates when creating a project. PostgreSQL persists in a Docker volume; deleting the volume deletes its data.
-
-```sh
-docker compose ps
-docker compose logs --tail=100 migrate app
-```
-
-The clean source has passed build and unit checks. A fresh Docker deployment still requires validation in your environment; see [verification scope](docs/SOURCE_EXPORT.md).
-
-### Local PostgreSQL
-
-1. Install Node.js 22 and PostgreSQL 16; run `npm ci`.
-2. Run `node scripts/setup-env.mjs`, or consult `.env.example` and `.env.migrate.example`.
-3. Create a dedicated `project_studio` database and migration account `studio`. Point `.env.migrate` to that **new** database. Initialization requires permission to create tables, roles and grants.
-4. Initialize, build and start:
-
-```sh
-node --env-file=.env.migrate --import tsx server/migrate.ts
-npm run build
-node --env-file=.env --import tsx server/index.ts
-```
-
-The runtime must use restricted role **`studio_app`**. `APP_DB_PASSWORD` is 48 hexadecimal characters. `ENCRYPTION_KEY` is 64 hexadecimal characters and must match between migration and runtime. Existing database-role passwords are not automatically rotated on migration.
-
-Native startup defaults to `127.0.0.1:9090`. For frontend development, keep the backend running and run `npm run dev` in another terminal. Backups need compatible `pg_dump` / `pg_restore` in PATH, or `PG_DUMP_BIN` / `PG_RESTORE_BIN`; the recovery script accepts `STUDIO_PG_BIN`.
-
-### AI and deployment
-
-Configure your own provider, model and credentials in the application. Ollama and supported cloud protocols are optional; **no API keys or model weights are included**. Docker typically reaches host Ollama through `host.docker.internal`; Linux may need an explicit host mapping. Search capabilities depend on the configured service and network access.
-
-Default deployment is local-only. Remote use requires HTTPS, the correct proxy configuration, `PUBLIC_ORIGIN`, `TRUSTED_PROXY_CIDRS`, secure cookies and the application's production checks before enabling `RELEASE_MODE=true`. Establish and test your own backups.
-
-### Source and documentation
-
-| Path | Contents |
-| --- | --- |
-| `src/` | React interface, localization, editors and charts |
-| `server/` | API, permissions, services and SQL migrations |
-| `shared/` | Types, template catalogs and calculation rules |
-| `scripts/` | Setup, manuals and template utilities |
-| `tests/` | Unit and environment-dependent integration/UI tests |
-| `vendor/` | Offline draw.io with upstream license notices |
-| `docs/` | Offline guides, publication notes and illustrations |
-
-```sh
 npm test
-npm run typecheck
 npm run build
-node scripts/build-manual.mjs
 ```
 
-Browser tests may need `npx playwright install chromium`. Integration scripts require a dedicated test environment and may write data; do not run them indiscriminately against production.
+Database/UI integration scripts require an isolated test installation; do not run them against production. The repository includes database schema/migrations, reusable templates, business calculations and tests. [Offline HTML manual](docs/MANUAL_GUIDE.html) · [User guide](docs/USER_GUIDE.md) · [Release history](CHANGELOG.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
-Download the [offline HTML manual](docs/MANUAL_GUIDE.html) and open it locally. The [detailed user guide](docs/USER_GUIDE.md) currently primarily uses Chinese; the application itself is bilingual.
+## License, sponsorship and services
 
-### Privacy, contributions and support
-
-The repository contains schema/migrations, reusable templates and business logic. It does **not** contain the original installation's accounts, business records, private documents, uploaded images, chat history, keys or backups. Private template instances created in that database are not included. Test fixtures and illustrations use fictional data.
-
-Issues and pull requests are welcome. Include reproduction steps and fictional examples; keep personal information, business data and credentials out of issues and attachments. For sensitive security reports, use GitHub private vulnerability reporting when available rather than public issues.
-
-The source is available under **Apache License 2.0**. Sponsorship is welcome. Deployment, training and maintenance can be offered as paid services; payment is not required to exercise the rights granted by the license. A sponsorship/payment channel has not yet been configured.
+Source code is **Apache-2.0**. Study, use and contribute under that license. Sponsorship is welcome; deployment, training and maintenance may be offered as paid services. Payment is not required for rights granted by the license. A payment/sponsorship channel has not yet been configured; do not share financial or private information in public discussions.
 
 ---
 
 ## 简体中文
 
-### 为什么做这个工具
+**这是一个不懂代码的项目经理，在AI帮助下，围绕实际工程管理问题做出来的小团队项目管理工具。** 希望把分散的Excel表格、计划、采购、资源、日报和报告联系起来，减少重复录入，提高管理效率。
 
-我是一个**不懂代码的项目经理**。在 AI 的帮助下，我把日常项目管理中遇到的问题逐步做成了 PM studio：分散的表格、脱节的计划、重复编制的报表，以及难以追溯的信息。
+它特别强调：
 
-它面向希望理顺工作、共享一致信息、**提高项目管理效率的小团队**。最初需求来自工程建设项目，但由于**表格自定义程度高**，也可以按团队自己的业务流程调整。
+- **表格高度自定义**：列、类型、公式、引用、筛选、归类、顺序、列宽和打印表单。
+- **计划与数据互联**：WBS、作业逻辑、项目日历、横道图、资源分配、费用和报表。
+- **信息有状态、有权限、有依据**：主管确认后共享计算；AI查询默认只读，增删改先预览、再最终确认。
 
-这是一个持续完善的项目管理工具。欢迎研究代码、使用虚构数据试用、反馈问题和参与改进。
+上面的图片来自实际部署的软件界面，截图浏览器使用虚构展示数据，不公开原用户的账号、业务记录、密钥或上传图片。中英文产品导览与90秒界面视频均可从页面顶部打开；导览不是在线业务系统。
 
-### 主要功能
+**安装**：准备Docker和Node.js 22或以上，下载源码后执行 `node scripts/quickstart.mjs`；打开 `http://localhost:9090`，在本机 `secrets/initial-accounts.txt` 查看随机初始账号信息。第一次使用先改密码，再创建空间、项目并应用模板。缺少审批人的流程模板保持停用，管理员配置后再启用。
 
-| 模块 | 能做什么 |
-| --- | --- |
-| **自定义数据表** | 自定义列与类型、必填、自增编码、公式、关联、筛选、归类、列宽、单元格编辑、导入导出及打印表单。 |
-| **计划管理** | 分层 WBS、作业及逻辑关系、项目日历、CPM、浮时、基线、横道图和双代号时标网络图。 |
-| **资源与费用** | 资源池、作业资源分配、负荷检查、分时曲线、单价、计划/实际/剩余费用和挣值。 |
-| **报表与审批** | 九类业务报表模板、周期生成任务、快照、打印单据和审批流程。 |
-| **团队工作空间** | 组织架构、项目文件、事项日历、文档、MD笔记、离线 draw.io 和实用参考工具。 |
-| **AI辅助** | 权限内查询、关联分析、业务变更预览与确认；AI写作保留独立入口。 |
-| **权限与追溯** | 空间/项目隔离、角色权限、数据状态确认、审计、备份设置和业务规则检查。 |
+当前是持续完善中的早期版本。请先用示例数据试用，不承诺完整替代P6或已经通过所有生产场景验证。欢迎工程项目经理、计划工程师和小团队反馈首次使用体验。源码采用Apache-2.0；免费研究、使用，接受赞助，也可提供有偿部署、培训和维护服务。
 
-界面支持**中英文切换**。源码保留数据库结构与迁移、通用表格和报表模板、业务逻辑及计算规则。
-
-上方两幅图为使用虚构内容制作的**功能示意图**，不是真实项目截图。数据表通过明确引用关联人员、采购、作业、资源和报表；用户只能访问权限内的信息。草稿由有权限的主管或管理员确认状态后，才能共享和参与计算。AI默认只读，业务增删改需预览并最终确认；AI写作只修改文档。
-
-### 快速启动
-
-需要 **Node.js 22、Docker Engine/Desktop、Compose v2**。
-
-```sh
-npm ci
-node scripts/setup-env.mjs
-docker compose up -d --build
-```
-
-打开 **http://localhost:9090**。`admin` 和 `superadmin` 的独立随机初始密码保存在 `secrets/initial-accounts.txt`，首次使用后修改。不要上传该文件和生成的环境配置。
-
-默认 `SEED_DEMO=false`，只初始化数据库结构和管理账号，**不导入原使用者数据**。新建项目后按需应用通用模板。数据库保存在 Docker 命名卷；删除卷会删除其中的数据。
-
-源码已通过构建和单元测试；全新 Docker 部署仍需目标环境实测。详见[验证范围](docs/SOURCE_EXPORT.md)。本机 PostgreSQL 的完整配置与命令见[中文部署说明](docs/INSTALL.zh-CN.md)，也可参照上方英文部分。完整数据库结构应通过迁移程序创建，不能只执行一个 schema 文件。
-
-### 模板、AI和使用指南
-
-- 通用模板主要在 `shared/business-catalog.ts`、`shared/report-template-catalog.ts` 和对应服务中，保留字段、引用与报表规则。
-- 不附带原数据库中的私人模板实例、业务数字、人员资料、采购单据或文档。
-- AI需自行配置，可选择 Ollama 或支持的云端协议；不包含 API Key 和模型文件，联网能力依赖配置的服务。
-- AI助手处理业务操作，AI写作只修改文档；两者都遵守用户权限和项目范围。
-- [离线HTML指南](docs/MANUAL_GUIDE.html) 下载后在浏览器打开；[详细使用指南](docs/USER_GUIDE.md) 解释模块操作、数学公式和数据逻辑。
-- 集成测试必须使用专门测试环境，不要直接对正式数据库批量运行。
-
-远程使用前请配置 HTTPS、可信代理、公开访问地址、安全 Cookie，通过程序发布检查，并建立适合自己环境的备份和恢复方案。
-
-### 开源与支持
-
-本仓库不包含原部署的真实账号、个人信息、项目数据、附件、聊天、密钥、密码和备份；测试夹具为虚构数据。以后自行运行产生的敏感文件，也不要提交。
-
-欢迎通过 Issues 和 Pull Requests 提出改进。请使用虚构数据，不附真实业务资料、密码和个人信息；敏感安全问题优先使用可用的 GitHub 私密漏洞报告渠道。
-
-项目采用 **Apache License 2.0**，欢迎研究、使用和贡献。接受赞助，也可以提供收费的部署、培训和维护服务；使用许可证授予的权利不要求付费。目前尚未配置赞助或收款入口。
-
-## License / 许可证
-
-Copyright 2026 PM studio contributors.
-
-Licensed under the **[Apache License, Version 2.0](LICENSE)**. Third-party components retain their own licenses and notices; see [third-party notices](docs/THIRD_PARTY_NOTICES.md) and [NOTICE](NOTICE).
-
-主项目遵循 **Apache-2.0**，第三方组件保留各自版权与许可。
+[产品导览](https://lianjianlong.github.io/PM-studio/?lang=zh) · [中文安装说明](docs/INSTALL.zh-CN.md) · [首次使用反馈](https://github.com/LianJianlong/PM-studio/issues/new?template=first-run.yml)

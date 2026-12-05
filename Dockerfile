@@ -5,7 +5,7 @@ RUN npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
-RUN apk add --no-cache postgresql16-client
+RUN apk add --no-cache postgresql-client
 ENV NODE_ENV=production PORT=9090 HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules

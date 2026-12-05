@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect';
 import {reviewMode} from '../shared/record-policy';
 import {useApprovalAttachments} from './ApprovalAttachments';
 import {availableWorkflows} from '../shared/workflow-selection';
@@ -75,7 +76,7 @@ export default function Submission({ onClose, onAccess, }: {
             </Field>
             {__ui(kind === "record" && (<>
                 <Field label={__ui("数据表")}>
-                  <select aria-label={__ui("申请数据表")} required value={table} onChange={(e) => {
+                  <SearchableSelect aria-label={__ui("申请数据表")} required value={table} onChange={(e) => {
                     setTable(e.target.value);
                     setRecord("");
                 }}>
@@ -83,7 +84,7 @@ export default function Submission({ onClose, onAccess, }: {
                     {__ui(tables.data?.filter(t=>reviewMode(t)==='approval').map((t) => (<option key={t.id} value={t.id}>
                         {t.department_name} / {t.name}
                       </option>)))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
                 {__ui(tables.error && <ErrorBox message={__ui(tables.error)}/>)}
                 <Field label={__ui("搜索待提交记录")}>
