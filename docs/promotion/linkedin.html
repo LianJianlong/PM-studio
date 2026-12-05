@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PM studio · LinkedIn launch kit</title><style>body{font:17px/1.6 system-ui,sans-serif;color:#16334a;background:#fff;margin:36px auto;padding:0 22px;max-width:950px}h1{font-size:38px;letter-spacing:-1px;line-height:1.15}a{color:#00876b}button,.button{font:600 16px system-ui;display:inline-block;padding:11px 18px;border:1px solid #00876b;border-radius:6px;background:#00876b;color:white;text-decoration:none;cursor:pointer;margin:8px 8px 16px 0}textarea{width:100%;height:650px;box-sizing:border-box;font:16px/1.65 system-ui;color:#16334a;border:1px solid #d6e2e9;border-radius:7px;padding:20px;resize:vertical}img{width:100%;border:1px solid #d6e2e9;border-radius:6px}small{color:#577185}#status{min-height:26px}header{border-bottom:1px solid #d6e2e9;padding-bottom:15px}</style></head><body><header><a href="../">PM studio · Product tour</a></header><h1>Your LinkedIn launch post, ready to share.</h1><p>Copy the text, download a picture or the silent screen tour, and publish from your LinkedIn account. The share dialog includes the product-page link; paste the text and attach your chosen media there.</p><button id="copy">Copy English post</button><a class="button" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Flianjianlong.github.io%2FPM-studio%2F" target="_blank" rel="noopener">Open LinkedIn share dialog</a><p id="status" role="status"></p><textarea id="post" aria-label="English LinkedIn post" readonly>I’m a project manager, not a software developer. With AI assistance, I’ve been building the project-management tool I wanted for day-to-day engineering work — and I’ve now open-sourced it.
+
+It’s called PM studio.
+
+The problem I wanted to solve was familiar: the schedule lives in one file, procurement in another, daily records in several spreadsheets, and reports are assembled again each week.
+
+PM studio brings these workflows together:
+• Customizable tables, formulas, references and printable forms
+• WBS, activities, dependencies, project calendars and Gantt charts
+• Resource assignments, cost calculations and reporting
+• Separate AI assistance and document writing, with permission checks and confirmation before business-data changes
+
+It’s self-hosted, supports English and Chinese, and is available under Apache-2.0.
+
+This is an early-access project. I’m looking for project managers, planners and small engineering/construction teams who are willing to try it and tell me where it helps — and where the workflow gets in the way.
+
+The screenshots show the actual interface with fictional display data. No private project information is included.
+
+Product tour: https://lianjianlong.github.io/PM-studio/
+Source and setup: https://github.com/LianJianlong/PM-studio
+
+What is the most repetitive spreadsheet task in your project team today?
+
+#ProjectManagement #ConstructionManagement #ProjectControls #OpenSource #AI</textarea><h2>Choose media</h2><p><a href="../images/social-preview.png" download>Download introduction image</a> · <a href="../images/pm-studio-tour.mp4" download>Download 90-second screen tour</a> · <a href="../images/screenshots/03-gantt.png" download>Gantt screenshot</a> · <a href="../images/screenshots/05-data-entry.png" download>Table screenshot</a></p><img src="../images/social-preview.png" alt="PM studio introduction card, actual interface with fictional display data"><p><small>Actual deployed application interface; fictional display records. No original project identities or business data are published. Suggested hashtags are included in the copy. No automated posting or paid advertising is configured.</small></p><script>document.getElementById('copy').onclick=async()=>{const text=document.getElementById('post');try{await navigator.clipboard.writeText(text.value);document.getElementById('status').textContent='Copied. Open LinkedIn, paste the text, add your image and publish.'}catch{text.focus();text.select();document.getElementById('status').textContent='Text selected. Press Ctrl/Cmd+C to copy.'}};</script></body></html>
