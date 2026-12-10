@@ -90,6 +90,13 @@ export async function validateGrant(
       "数据表不属于项目",
     );
   }
+  const scopedColumns = body.hidden_columns.filter(key=>key.includes(':')).map(key=>key.split(':'));
+  if(scopedColumns.length){
+    requireThat(scopedColumns.every(parts=>parts.length===2&&id.safeParse(parts[0]).success&&/^[a-zA-Z][a-zA-Z0-9_]{0,49}$/.test(parts[1])),400,'表级列权限标识无效');
+    const tableIds=[...new Set(scopedColumns.map(([table])=>table))];
+    const {rows}=await c.query('SELECT id FROM data_tables WHERE project_id=$1 AND id=ANY($2::uuid[])',[project,tableIds]);
+    requireThat(rows.length===tableIds.length,400,'列权限数据表不属于项目');
+  }
   const scopedTables=Object.keys(body.crud_permissions).filter(k=>id.safeParse(k).success);
   if(scopedTables.length) requireThat((await c.query('SELECT id FROM data_tables WHERE project_id=$1 AND id=ANY($2::uuid[])',[project,scopedTables])).rowCount===scopedTables.length,400,'操作授权数据表不属于项目');
   const scopedDepartments=Object.keys(body.crud_permissions).filter(k=>k.startsWith("department:")).map(k=>k.slice(11));
@@ -283,6 +290,10 @@ governance.post("/workspaces/:workspace/users", async (req, res) => {
   const user = uid();
   requireThat(body.username.toLowerCase()!=='superadmin',403,'保留的系统账号不能通过普通用户入口创建');
   await tx(async (c) => {
+    await c.query("SELECT pg_advisory_xact_lock(90152,200)");
+    const accountCount = (await c.query("SELECT count(*)::int AS total FROM users")).rows[0].total;
+    requireThat(accountCount<200,409,"该部署最多可创建200个用户账号");
+
     await c.query(
       "INSERT INTO users(id,username,name,password_hash,password_policy_version,provisioned_initial_password,password_ciphertext) VALUES($1,$2,$3,$4,1,true,$5)",
       [user, body.username, body.name, await hashPasswordAsync(body.password),encryptPassword({password:body.password})],

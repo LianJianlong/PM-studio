@@ -99,7 +99,6 @@ export const field = z
 export const fields = z
   .array(field)
   .min(1)
-  .max(50)
   .refine(
     (a) => new Set(a.map((f) => f.id)).size === a.length,
     "字段标识不可重复",
@@ -110,7 +109,7 @@ export const membership = z.object({
   project_role_id: id.nullable().default(null),
   department_id: id.nullable().default(null),
   table_ids: z.array(id).max(100).default([]),
-  hidden_columns: z.array(z.string().max(40)).max(100).default([]),
+  hidden_columns: z.array(z.string().max(100)).default([]),
   row_scope: z.enum(["all", "own"]).default("all"),
   can_export: z.boolean().default(false),
   expires_at: z.string().datetime().nullable().default(null),

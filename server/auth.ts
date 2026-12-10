@@ -93,12 +93,12 @@ export async function access(
     };
   const member = (
     await c.query(
-      "SELECT m.*,r.name AS project_role_name FROM memberships m LEFT JOIN project_roles r ON r.id=m.project_role_id WHERE m.project_id=$1 AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())",
+      "SELECT m.*,r.name AS project_role_name,r.grant_config->'department_ids' AS department_ids FROM memberships m LEFT JOIN project_roles r ON r.id=m.project_role_id WHERE m.project_id=$1 AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())",
       [project, user],
     )
   ).rows[0];
   if (!member) throw new HttpError(403, "没有项目访问权限或授权已到期");
-  const confirmation_table_ids=member.role==='reviewer'?(await c.query("SELECT id FROM data_tables WHERE project_id=$1 AND lifecycle<>'deleted' AND (department_id=$2 OR $3::jsonb->('department:'||department_id::text)->>'read'='true')",[project,member.department_id,JSON.stringify(member.crud_permissions||{})])).rows.map(t=>t.id):[];
+  const confirmation_table_ids=member.role==='reviewer'?(await c.query("SELECT id FROM data_tables WHERE project_id=$1 AND lifecycle<>'deleted' AND (department_id=ANY($2::uuid[]) OR $3::jsonb->('department:'||department_id::text)->>'read'='true')",[project,departmentScope(member),JSON.stringify(member.crud_permissions||{})])).rows.map(t=>t.id):[];
   return { ...p, ...member, id: p.id, workspace_id: p.workspace_id,confirmation_table_ids };
 }
 export const canManage = (a: any) => ["owner", "manager"].includes(a.role);
@@ -114,11 +114,18 @@ export function operationAllowed(a:any,key:string,action:CrudAction){
  return rule?!!rule[action]:true;
 }
 export const canRecordAction=(a:any,t:any,action:CrudAction)=>t.is_agenda?(action==='read'||canWrite(a)):operationAllowed(a,!a.crud_permissions?.[t.id]&&a.crud_permissions?.[`department:${t.department_id}`]?`department:${t.department_id}`:t.id,action);
+export function departmentScope(a:any):string[]{
+  return Array.isArray(a.department_ids)?a.department_ids:a.department_id?[a.department_id]:[];
+}
+export function departmentAllowed(a:any,departmentId:string){
+  const scope=departmentScope(a);
+  return canManage(a)||!scope.length||scope.includes(departmentId);
+}
 export function tableAllowed(a: any, t: any) {
   return (
     t.lifecycle !== "deleted" &&
     (t.is_agenda || canManage(a) ||
-      (canRecordAction(a,t,"read") && (!a.department_id || a.department_id === t.department_id) &&
+      (canRecordAction(a,t,"read") && departmentAllowed(a,t.department_id) &&
         (!a.table_ids.length || a.table_ids.includes(t.id))))
   );
 }
@@ -146,7 +153,7 @@ export function visibleColumns(a: any, t: any) {
   return t.columns.filter(
     (f: any) =>
       f.lifecycle !== "deleted" &&
-      (canManage(a) || !a.hidden_columns.includes(f.id)),
+      (canManage(a) || (!a.hidden_columns.includes(f.id) && !a.hidden_columns.includes(`${t.id}:${f.id}`))),
   );
 }
 export function projectRecord(a: any, t: any, r: any) {

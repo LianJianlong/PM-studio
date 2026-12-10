@@ -4,7 +4,7 @@ import { useState, Fragment } from "react";
 import { useApi, useApp, ErrorBox } from "./lib";
 import { typeLabels } from "../shared/fields";
 const types: Record<string, string> = typeLabels;
-const actions = ["create", "delete", "update", "read"] as const, labels = { create: "增", delete: "删", update: "改", read: "查" };
+const actions = ["read", "create", "update", "delete"] as const, labels = { create: "新增", delete: "删除", update: "修改", read: "读取" };
 export function defaultCrud(g: any, key: string) {
     if (!g)
         return { read: false, create: false, update: false, delete: false };
@@ -52,7 +52,8 @@ export function CrudChecks({ grant, scope, label, disabled, onChange, }: {
         </td>)))}
     </>);
 }
-export default function PermissionHierarchy({ project, tables, user, grant, disabled, onChange, }: {
+export default function PermissionHierarchy({ project, tables, user, grant, disabled, onChange, focus, }: {
+    focus?: {kind:"department"|"table";id:string};
     project: any;
     tables: any[];
     user: any;
@@ -61,7 +62,9 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
     onChange: (patch: any) => void;
 }) {
     const { context, workspace } = useApp(), [collapsed, setCollapsed] = useState<string[]>([]), [showEmpty, setShowEmpty] = useState(false);
-    const tree = useApi(`/projects/${project.id}/permission-tree`);
+    const tree = useApi(focus?null:`/projects/${project.id}/permission-tree`);
+    const departments:string[]=grant?.department_ids??(grant?.department_id?[grant.department_id]:[]);
+    const departmentInScope=(id:string)=>!departments.length||departments.includes(id);
     const toggle = (key: string) => setCollapsed((old) => old.includes(key) ? old.filter((k) => k !== key) : [...old, key]);
     function row(key: string, name: string, level: number, scope: string, children: boolean, note: string, fixed = false) {
         const t = tables.find((t) => t.id === scope);
@@ -70,11 +73,9 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
             : null;
         const outside = !disabled &&
             ((!!t &&
-                ((grant?.department_id && grant.department_id !== t.department_id) ||
+                (!departmentInScope(t.department_id) ||
                     (grant?.table_ids.length && !grant.table_ids.includes(t.id)))) ||
-                (departmentId &&
-                    grant?.department_id &&
-                    grant.department_id !== departmentId));
+                (departmentId && !departmentInScope(departmentId)));
         const inherited = t && !grant?.crud_permissions?.[scope]
             ? grant?.crud_permissions?.[`department:${t.department_id}`]
             : null;
@@ -108,7 +109,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
         <CrudChecks grant={displayGrant} scope={scope} label={__ui(`${user.username} ${name}`)} disabled={disabled || fixed || !!outside} onChange={onChange}/>
         <td className="help">
           {__ui(outside ? "不在部门 / 表授权范围内" : note)}
-          {__ui(!disabled && t && grant?.crud_permissions?.[scope] && (<button type="button" className="text-button" aria-label={__uiFormat("恢复继承 {0}", [t.name])} onClick={() => {
+          {__ui(!disabled && (t || departmentId) && grant?.crud_permissions?.[scope] && (<button type="button" className="text-button" aria-label={__uiFormat("恢复继承 {0}", [name])} onClick={() => {
                     const rules = { ...grant.crud_permissions };
                     delete rules[scope];
                     onChange({ crud_permissions: rules });
@@ -119,7 +120,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
     function tableReadable(t: any) {
         if (disabled && ["manager", "owner"].includes(grant?.role))
             return true;
-        const scoped = (!grant?.department_id || grant.department_id === t.department_id) &&
+        const scoped = departmentInScope(t.department_id) &&
             (!grant?.table_ids.length || grant.table_ids.includes(t.id));
         return (scoped &&
             !!(grant?.crud_permissions?.[t.id] ??
@@ -152,7 +153,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
           <thead>
             <tr>
               <th>{__ui("对象层级")}</th>
-              {__ui(actions.map((a) => (<th key={a}>{__ui(labels[a])}</th>)))}
+              {__ui(actions.map((a) => (<th key={a} title={{create:"INSERT",delete:"DELETE",update:"UPDATE",read:"SELECT"}[a]}>{__ui(labels[a])}</th>)))}
               <th>{__ui("权限来源 / 说明")}</th>
             </tr>
           </thead>
@@ -167,16 +168,16 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
             {__ui(row("$data", project.name + __ui(" · 项目数据"), 1, "$data", true, "项目默认数据操作"))}
             {__ui(!collapsed.includes("$data") &&
             context.departments
-                .filter((d: any) => showEmpty || tables.some((t) => t.department_id === d.id))
+                .filter((d: any) => focus ? (focus.kind==="department"?d.id===focus.id:tables.some(t=>t.id===focus.id&&t.department_id===d.id)) : showEmpty || tables.some(t=>t.department_id===d.id))
                 .map((d: any) => (<Fragment key={d.id}>
-                    {__ui(row(d.id, d.name + __ui(" · 部门"), 2, `department:${d.id}`, true, grant?.department_id && grant.department_id !== d.id
+                    {__ui(row(d.id, d.name + __ui(" · 部门"), 2, `department:${d.id}`, true, !departmentInScope(d.id)
                     ? "当前部门范围之外"
                     : grant?.crud_permissions?.[`department:${d.id}`]
                         ? "部门单独授权"
                         : "继承项目默认操作；部门范围另行限制"))}
                     {__ui(!collapsed.includes(d.id) &&
                     tables
-                        .filter((t) => t.department_id === d.id)
+                        .filter((t) => t.department_id === d.id && (focus?.kind!=="table"||t.id===focus.id))
                         .map((t) => (<Fragment key={t.id}>
                             {__ui(row(t.id, t.name + __ui(" · 表"), 3, t.id, true, grant?.crud_permissions?.[t.id]
                             ? "单独授权"
@@ -190,7 +191,15 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
                                     <td style={{ paddingLeft: 92 }}>
                                       {f.name} · {__ui(types[f.type] || f.type)}
                                     </td>
-                                    <td colSpan={3}>
+                                    <td className="crud-cell">
+                                      <input type="checkbox" aria-label={__uiFormat("{0} {1} {2} 查", [user.username, t.name, f.name])} checked={tableReadable(t) &&
+                                    !grant?.hidden_columns.includes(f.id) && !grant?.hidden_columns.includes(`${t.id}:${f.id}`)} disabled={disabled || !tableReadable(t) || grant?.hidden_columns.includes(f.id)} onChange={(e) => onChange({
+                                    hidden_columns: e.target.checked
+                                        ? grant.hidden_columns.filter((id: string) => id !== `${t.id}:${f.id}`)
+                                        : [...grant.hidden_columns, `${t.id}:${f.id}`],
+                                })}/>
+                                    </td>
+                                    <td className="permission-field-info" colSpan={3}>
                                       {__ui(f.type === "formula" ||
                                     [
                                         "created_user",
@@ -201,15 +210,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
                                     ? "系统维护 / 只读"
                                     : "随表操作权限")}
                                     </td>
-                                    <td className="crud-cell">
-                                      <input type="checkbox" aria-label={__uiFormat("{0} {1} {2} 查", [user.username, t.name, f.name])} checked={tableReadable(t) &&
-                                    !grant?.hidden_columns.includes(f.id)} disabled={disabled || !tableReadable(t)} onChange={(e) => onChange({
-                                    hidden_columns: e.target.checked
-                                        ? grant.hidden_columns.filter((id: string) => id !== f.id)
-                                        : [...grant.hidden_columns, f.id],
-                                })}/>
-                                    </td>
-                                    <td className="help">{__ui("同名列标识在项目内统一生效")}</td>
+                                    <td className="help">{__ui("此列单独授权；旧项目级隐藏规则可在范围设置解除")}</td>
                                   </tr>)))}
                           </Fragment>)))}
                   </Fragment>)))}

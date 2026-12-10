@@ -1,3 +1,9 @@
+import {externalRowSort} from './external-row-sort.ts';
+import {createWriteStream} from 'node:fs';
+import {finished} from 'node:stream/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {gridColumnOrder} from '../shared/grid-column-order.ts';
 import {orderedOutputColumns,parseOutputOrder} from '../shared/table-output.ts';
 import {planFilterColumns,planFilterValues} from '../shared/plan-filter-values.ts';
@@ -10,6 +16,8 @@ import {orderWbs} from '../shared/wbs-hierarchy.ts';
 import { validatePlanValues, validatePlanSchedule,readPlanRelations } from "./plan-table.ts";
 import {
   orderedTableRows,
+  compareTableValues,
+  tableGroupKey,
   tableStatistics,
 } from "../shared/table-statistics.ts";
 import {
@@ -41,6 +49,8 @@ import { id, name, fields, validateRecord } from "./validation.ts";
 import { assertNoFormulaCycles } from "../shared/formulas.ts";
 import {
   numericTypes,
+  decimalParts,
+  fixedDecimal,
   exactSum,
   displayValue,
   isReference,
@@ -167,7 +177,6 @@ data.post("/tables/:table/columns", async (req, res) => {
     400,
     "字段标识已存在",
   );
-  requireThat(table.columns.length < 50, 400, "每表最多50列");
   await tx(async (c) => {
     await lockReferenceProject(c, a.id);
     const t = (
@@ -182,7 +191,6 @@ data.post("/tables/:table/columns", async (req, res) => {
       409,
       "字段已存在",
     );
-    requireThat(t.columns.length < 50, 400, "每表最多50列");
     const exempt=preserveExisting&&(newField.required||newField.auto_increment||newField.auto_code||newField.type==='formula');
     if(newField.required&&!exempt&&!newField.auto_increment&&!newField.auto_code)requireThat(!(await c.query("SELECT 1 FROM records WHERE table_id=$1 AND lifecycle<>'deleted' LIMIT 1",[table.id])).rowCount,400,'已有记录时，请勾选“已有记录不影响”或取消必填');
     const prepared = await prepareReferenceColumns(
@@ -224,7 +232,40 @@ data.post("/tables/:table/columns", async (req, res) => {
   });
   res.json({ ok: true });
 });
-export async function readRecordView(req:any, allRows=false) {
+function createSummary(columns:any[]){
+  let count=0;
+  const totals=columns.filter(field=>numericTypes.includes(field.type)||field.type==='formula').map(field=>({
+    field,scale:0,sum:0n,min:null as string|null,max:null as string|null,invalidCount:0,
+  }));
+  return {
+    add(row:any){
+      count++;
+      for(const total of totals){
+        const value=row.data[total.field.id];
+        if(value==null||value==='')continue;
+        const text=String(value);
+        try{
+          const part=decimalParts(text);
+          const scale=Math.max(part.scale,total.scale);
+          total.sum=total.sum*10n**BigInt(scale-total.scale)+part.coefficient*10n**BigInt(scale-part.scale);
+          total.scale=scale;
+          if(total.min===null||compareTableValues(text,total.min,'decimal')<0)total.min=text;
+          if(total.max===null||compareTableValues(text,total.max,'decimal')>0)total.max=text;
+        }catch{total.invalidCount++;}
+      }
+    },
+    result(){
+      return {count,columns:totals.map(total=>({
+        id:total.field.id,name:total.field.name,invalidCount:total.invalidCount,
+        sum:total.invalidCount?null:fixedDecimal(total.sum,total.scale),
+        min:total.invalidCount?null:total.min,max:total.invalidCount?null:total.max,
+        ...(total.invalidCount?{message:'存在错误或非数值结果，请修正后统计'}:{}),
+      }))};
+    },
+  };
+}
+
+export async function readRecordView(req:any, allRows=false, streamExport=false) {
   const requestedTable = id.parse(req.params.table);
   const view = await getPublicView(req.user.id, requestedTable);
   if (view) {
@@ -232,7 +273,7 @@ export async function readRecordView(req:any, allRows=false) {
       .number()
       .int()
       .min(1)
-      .max(100000)
+      .max(Math.floor(Number.MAX_SAFE_INTEGER / 50))
       .default(1)
       .parse(req.query.page);
     const search = z
@@ -326,7 +367,7 @@ export async function readRecordView(req:any, allRows=false) {
     .number()
     .int()
     .min(1)
-    .max(100000)
+    .max(Math.floor(Number.MAX_SAFE_INTEGER / 50))
     .default(1)
     .parse(req.query.page);
   const search = z.string().trim().max(100).default("").parse(req.query.search);
@@ -370,10 +411,11 @@ export async function readRecordView(req:any, allRows=false) {
   const wbsLevelAllowed=wbsLevelRequested&&!mapping&&(await pool.query("SELECT 1 FROM planning_tables WHERE table_id=$1 AND kind='wbs'",[table.id])).rowCount;
   const filterableColumns=[...(wbsLevelAllowed?[{id:'__wbs_level',name:'层级',type:'int32'}]:[]),...columns,...(planFilterContext?planFilterColumns:[]),statusFilterColumn];
   const filters=parseColumnFilters(req.query.filters,filterableColumns);
-  const limit = allRows ? 10001 : 50;
+  const limit = 50;
   let query = "FROM records r JOIN users u ON u.id=r.created_by WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND "+recordVisibilitySql(a,'$2');
   const params:any[]=[table.id,req.user.id];
   if(mapping)query+=" AND r.status='approved'";
+  if(req.query.record_id){params.push(id.parse(req.query.record_id));query+=` AND r.id=$${params.length}`;}
   if (status !== "all") {
     params.push(status);
     query += ` AND r.status=$${params.length}`;
@@ -390,25 +432,102 @@ export async function readRecordView(req:any, allRows=false) {
     params.push(await findReferenceMatches(req.user.id, table, a, search));
     query += ` AND (${regular} OR r.id=ANY($${params.length}::uuid[]))`;
   }
-  const [rows, count] = await Promise.all([
-    pool.query(
-      `SELECT r.*,u.name AS creator ${query} ORDER BY coalesce(r.row_position,grid_base_position(r.created_at,r.id)),r.id LIMIT ${groups.length || sortField || planningHierarchy || filters.conditions.length ? 10001 : limit} OFFSET ${groups.length || sortField || planningHierarchy || filters.conditions.length ? 0 : (page - 1) * limit}`,
-      params,
+  const comparisons: Record<string,string> = {gt:'>',gte:'>=',lt:'<',lte:'<='};
+  const remainingFilters = {...filters, conditions: filters.conditions.filter(condition => {
+    const field = columns.find((column:any) => column.id === condition.field);
+    const operator = comparisons[condition.operator];
+    if(filters.mode !== 'all' || !field || !numericTypes.includes(field.type) || !operator)return true;
+    const target = decimalParts(condition.value!);
+    const digits = target.coefficient.toString();
+    params.push(field.id, target.scale ? digits+'e-'+target.scale : digits);
+    const fieldValue = `r.data->>($${params.length-1}::text)`;
+    // Keep decimalParts' input length, exponent and scale rules before casting.
+    query += ` AND (CASE WHEN length(${fieldValue})<=2400 AND ${fieldValue} ~ '^[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]{1,4})?$'
+      THEN CASE WHEN abs(length(split_part(regexp_replace(lower(${fieldValue}), 'e.*$', ''), '.', 2)) - coalesce(nullif(split_part(lower(${fieldValue}), 'e', 2),'')::int,0))<=2000
+        THEN (${fieldValue})::numeric END END) ${operator} $${params.length}::numeric`;
+    return false;
+  })};
+  const sortColumn = columns.find((column:any) => column.id===sortField);
+  let databaseSort = '';
+  let orderingParams = params;
+  if(sortColumn && numericTypes.includes(sortColumn.type) && !allRows && !groups.length && !planningHierarchy && !remainingFilters.conditions.length){
+    const value = `r.data->>($${params.length+1}::text)`;
+    orderingParams = [...params,sortColumn.id];
+    // Legacy values outside the decimal grammar keep the original comparison.
+    const invalid = await pool.query(
+      `SELECT 1 ${query} AND nullif(${value},'') IS NOT NULL AND
+       CASE WHEN length(${value})<=2400 AND ${value} ~ '^[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]{1,4})?$'
+       THEN abs(length(split_part(regexp_replace(lower(${value}), 'e.*$', ''), '.', 2)) - coalesce(nullif(split_part(lower(${value}), 'e', 2),'')::int,0))>2000
+       ELSE true END LIMIT 1`,orderingParams,
+    );
+    if(!invalid.rows.length){
+      const descending = sortDirection==='desc';
+      databaseSort = `CASE WHEN length(${value})<=2400 AND ${value} ~ '^[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]{1,4})?$'
+        THEN (${value})::numeric END ${descending?'DESC NULLS FIRST':'ASC NULLS LAST'},`;
+    }else orderingParams=params;
+  }
+  const externalView = !!planningHierarchy || groups.length>0 || (!!sortField&&!databaseSort);
+  const batchedExport = streamExport && allRows;
+  const scanFilteredPage = !allRows && !externalView && remainingFilters.conditions.length>0;
+  const scanView = externalView || batchedExport || scanFilteredPage;
+  const needsFullView = allRows && !scanView;
+  const rowPosition = 'coalesce(r.row_position,grid_base_position(r.created_at,r.id))';
+  const baseRows = `SELECT r.*,u.name AS creator`;
+  const [rows, count, statusCounts] = await Promise.all([
+    scanView ? Promise.resolve({rows:[]}) : pool.query(
+      `${baseRows} ${query} ORDER BY ${databaseSort}${rowPosition},r.id ${needsFullView ? "" : `LIMIT ${limit} OFFSET ${(page - 1) * limit}`}`,
+      orderingParams,
     ),
-    pool.query(`SELECT count(*)::int AS total ${query}`, params),
+    scanView ? Promise.resolve({rows:[{total:0}]}) : pool.query(`SELECT count(*)::int AS total ${query}`, params),
+    pool.query(`SELECT r.status,count(*)::int AS total FROM records r WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND ${recordVisibilitySql(a,'$2')}${mapping?" AND r.status='approved'":""} GROUP BY r.status`,[table.id,req.user.id]),
   ]);
-  if(filters.conditions.length)requireThat(count.rows[0].total<=10000,400,'列筛选最多处理10000条，请先用搜索或状态缩小范围');
-  if(allRows)requireThat(count.rows[0].total<=10000,400,"当前导出上限为10000行，请缩小数据范围");
   let projected = await projectReferenceRows(req.user.id, table, a, rows.rows),
     statistics: any = {};
   const filterLevels=new Map<string,number>();
-  if(wbsLevelAllowed){const allWbs=(await pool.query(`SELECT r.* FROM records r WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND ${recordVisibilitySql(a,'$2')} LIMIT 10001`,[table.id,req.user.id])).rows;requireThat(allWbs.length<=10000,400,'WBS层级最多10000个节点');for(const node of orderWbs(await projectReferenceRows(req.user.id,table,a,allWbs),'code',1))filterLevels.set(node.row.id,node.depth+1);}
-  if(filters.conditions.length){projected=projected.filter((r:any)=>matchesColumnFilters({...r,data:{...r.data,...(wbsLevelAllowed?{__wbs_level:filterLevels.get(r.id)}:{}),...(planFilterContext?planFilterValues(r.id,planFilterContext):{})}},filterableColumns,filters));count.rows[0].total=projected.length;}
+  async function* scanProjected(sourceTable:any,permission:any,where:string,values:any[]){
+    let last: {scan_position:string;id:string} | undefined;
+    while(true){
+      const after = last ? ` AND (${rowPosition},r.id)>($${values.length+1}::numeric,$${values.length+2}::uuid)` : '';
+      const batch = (await pool.query(
+        `${baseRows},${rowPosition}::text AS scan_position ${where}${after} ORDER BY ${rowPosition},r.id LIMIT 500`,
+        last ? [...values,last.scan_position,last.id] : values,
+      )).rows;
+      if(!batch.length)return;
+      last=batch.at(-1);
+      const visible=await projectReferenceRows(req.user.id,sourceTable,permission,batch);
+      for(const {scan_position: _position,...row} of visible)yield row;
+      if(batch.length<500)return;
+    }
+  }
+  async function compactHierarchy(sourceTable:any,permission:any,where:string,values:any[],sort:string,direction:1|-1){
+    const nodes=[];
+    for await(const row of scanProjected(sourceTable,permission,where,values)){
+      const {code,name,parent}=row.data;
+      nodes.push({id:row.id,status:row.status,lifecycle:row.lifecycle,data:{code,name,parent,[sort]:row.data[sort]}});
+    }
+    return orderWbs(nodes,sort,direction);
+  }
+  const visibleSource= "FROM records r JOIN users u ON u.id=r.created_by WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND ";
+  if(wbsLevelAllowed){
+    const hierarchy=await compactHierarchy(table,a,visibleSource+recordVisibilitySql(a,'$2'),[table.id,req.user.id],'code',1);
+    for(const node of hierarchy)filterLevels.set(node.row.id,node.depth+1);
+  }
+  const matchesFilters = (row:any) => matchesColumnFilters({
+    ...row,
+    data: {
+      ...row.data,
+      ...(wbsLevelAllowed ? {__wbs_level:filterLevels.get(row.id)} : {}),
+      ...(planFilterContext ? planFilterValues(row.id,planFilterContext) : {}),
+    },
+  },filterableColumns,remainingFilters);
+  async function* scanAuthorizedRows(){
+    for await(const row of scanProjected(table,a,query,params))
+      if(matchesFilters(row))yield row;
+  }
   let wbsHierarchy: Array<{id:string;code:string;name:string;depth:number;parent_id:string|null;lifecycle:string;status:string}> = [];
   let wbsSortName = '';
   let wbsWithActivities: string[] = [];
   if (planningHierarchy) {
-    requireThat(count.rows[0].total <= 10000, 400, '层级视图最多10000条，请缩小筛选范围');
     const canSeeWbs = planningHierarchy === 'wbs' || columns.some((field:any)=>field.id==='wbs');
     const wbsId = !canSeeWbs ? null : planningHierarchy === 'wbs' ? table.id : (await pool.query("SELECT table_id FROM planning_tables WHERE project_id=$1 AND kind='wbs'", [table.project_id])).rows[0]?.table_id;
     if (wbsId) {
@@ -421,48 +540,55 @@ export async function readRecordView(req:any, allRows=false) {
       const {table:wbsTable, permission:wbsPermission} = wbsAccess;
       wbsSortName = visibleColumns(wbsPermission,wbsTable).find((field:any)=>field.id===wbsSort)?.name || '';
       const safeWbsSort = visibleColumns(wbsPermission,wbsTable).some((field:any)=>field.id===wbsSort) ? wbsSort : '';
-      const wbsRows = planningHierarchy === 'wbs' && !search && status === 'all'
-        ? rows.rows
-        : (await pool.query(`SELECT r.* FROM records r WHERE r.table_id=$1 AND r.lifecycle<>'deleted' AND r.status<>'obsolete' AND ${recordVisibilitySql(wbsPermission,'$2')} ORDER BY coalesce(r.row_position,grid_base_position(r.created_at,r.id)),r.id LIMIT 10001`, [wbsId,req.user.id])).rows;
-      requireThat(wbsRows.length <= 10000, 400, 'WBS层级最多10000个节点');
-      const visibleWbs = await projectReferenceRows(req.user.id,wbsTable,wbsPermission,wbsRows);
-      wbsHierarchy = orderWbs(visibleWbs,safeWbsSort,wbsDirection==='asc'?1:-1).map(({row,depth})=>({id:row.id,code:String(row.data.code||''),name:String(row.data.name||''),depth,parent_id:row.data.parent?.[0]||null,lifecycle:row.lifecycle,status:row.status}));
-      const position = new Map(wbsHierarchy.map((node,index)=>[node.id,index]));
-      projected.sort((left:any,right:any)=>{
-        const leftId = planningHierarchy === 'wbs' ? left.id : left.data.wbs?.[0];
-        const rightId = planningHierarchy === 'wbs' ? right.id : right.data.wbs?.[0];
-        return (position.get(leftId) ?? Number.MAX_SAFE_INTEGER)-(position.get(rightId) ?? Number.MAX_SAFE_INTEGER);
-      });
+      const sameSource = planningHierarchy==='wbs' && !search && status==='all';
+      const where = sameSource ? query : visibleSource+"r.status<>'obsolete' AND "+recordVisibilitySql(wbsPermission,'$2');
+      const nodes=await compactHierarchy(wbsTable,wbsPermission,where,sameSource?params:[wbsId,req.user.id],safeWbsSort,wbsDirection==='asc'?1:-1);
+      wbsHierarchy = nodes.map(({row,depth})=>({id:row.id,code:String(row.data.code||''),name:String(row.data.name||''),depth,parent_id:row.data.parent?.[0]||null,lifecycle:row.lifecycle,status:row.status}));
       }
     }
-    if(planningHierarchy==='activity'){
-      const visibleNodes=new Set(wbsHierarchy.map(node=>node.id));
-      wbsWithActivities=[...new Set<string>(projected.map(row=>row.data.wbs?.[0]).filter(id=>visibleNodes.has(id)))];
-    }
-    if(!allRows)projected = projected.slice((page - 1) * limit,page * limit);
-  } else if (groups.length || sortField) {
-    requireThat(
-      count.rows[0].total <= 10000,
-      400,
-      "排序/归类最多10000条，请缩小筛选范围",
-    );
-    const ordered = orderedTableRows(
-      projected,
-      columns,
-      groups,
-      sortField,
-      sortDirection === "asc" ? 1 : -1,
-    );
-    projected = allRows ? ordered : ordered.slice((page - 1) * limit, page * limit);
-    if (groups.length)
-      statistics = tableStatistics(ordered.filter(r=>r.status==='approved'), columns, groups, projected);
   }
-  if(!allRows&&filters.conditions.length&&!planningHierarchy&&!groups.length&&!sortField)projected=projected.slice((page-1)*limit,page*limit);
+  const position = new Map(wbsHierarchy.map((node,index)=>[node.id,index]));
+  const sortKeys=[...groups,...(sortField?[sortField]:[])].map(key=>({key,type:columns.find((column:any)=>column.id===key)!.type,direction:groups.includes(key)||sortDirection==='asc'?1:-1}));
+  const rank = (row:any) => position.get(planningHierarchy==='wbs'?row.id:row.data.wbs?.[0]) ?? Number.MAX_SAFE_INTEGER;
+  function compareRows(left:any,right:any){
+    if(planningHierarchy)return rank(left)-rank(right);
+    for(const {key,type,direction} of sortKeys){
+      const comparison=compareTableValues(left.data[key],right.data[key],type);
+      if(comparison)return comparison*direction;
+    }
+    return 0;
+  }
+  const orderedSource=()=>externalView?externalRowSort(scanAuthorizedRows(),compareRows):scanAuthorizedRows();
+  if(scanView && !batchedExport){
+    const first=(page-1)*limit;
+    const activityNodes=new Set<string>();
+    const summary=createSummary(columns);
+    for await(const row of orderedSource()){
+      const index=count.rows[0].total++;
+      if(allRows||index>=first&&index<first+limit)projected.push(row);
+      if(planningHierarchy==='activity'&&position.has(row.data.wbs?.[0]))activityNodes.add(row.data.wbs[0]);
+      if(groups.length&&row.status==='approved')summary.add(row);
+    }
+    wbsWithActivities=[...activityNodes];
+    if(groups.length){
+      const pageGroups=new Map(projected.map(row=>[tableGroupKey(row,groups),createSummary(columns)]));
+      for await(const row of scanAuthorizedRows())
+        if(row.status==='approved')pageGroups.get(tableGroupKey(row,groups))?.add(row);
+      statistics={
+        summary:{scope:'filtered',...summary.result()},
+        groupSummaries:[...pageGroups].filter(([,summary])=>summary.result().count>0).map(([key,summary])=>({key,...summary.result()})),
+      };
+    }
+  }
+
+
   return ({
     rows: projected,
+    ...(batchedExport ? {exportRows:orderedSource} : {}),
     ...(planningHierarchy ? {wbsHierarchy,wbsSortName,wbsWithActivities} : {}),
     ...statistics,
     total: count.rows[0].total,
+    status_counts: Object.fromEntries(statusCounts.rows.map((r:any)=>[r.status,r.total])),
     page,
     pageSize: limit,
     table: {
@@ -971,52 +1097,80 @@ data.get("/tables/:table/export", async (req, res) => {
     id.parse(req.params.table),
   );
   requireThat(canManage(a) || a.can_export);
-  const result=await readRecordView({...req,query:{...req.query,page:'1'}},true);
+  const result=await readRecordView({...req,query:{...req.query,page:'1'}},true,true);
   requireThat(result.permissions.export,403,'当前账号没有导出权限');
-  let projected=result.rows;
-  const selected=z.string().max(400000).optional().parse(req.query.record_ids);
-  if(selected){const ids=z.array(z.uuid()).max(10000).parse(selected.split(','));const wanted=new Set(ids);projected=projected.filter((r:any)=>wanted.has(r.id));requireThat(projected.length===wanted.size,400,'部分所选记录不在当前筛选范围，请重新选择');}
-  const rows=projected;
+  const selected=z.string().optional().parse(req.query.record_ids);
+  const wanted=selected ? new Set(z.array(z.uuid()).parse(selected.split(','))) : null;
+  const source = 'exportRows' in result && result.exportRows ? result.exportRows() : result.rows;
   const requestedColumns=parseOutputOrder(req.query.columns),requested=new Set(requestedColumns);
   const plan=requestedColumns.some(id=>id.startsWith('__plan_'))?await readPlanRelations(req.user.id,table.id,!!req.user.system_admin):null;
   const derived=plan?planFilterColumns.filter(c=>requested.has(c.id)):[];
   const fields=[{id:'__status',name:'状态',type:'text'},...result.table.columns,...derived,...(requested.has('__level')&&result.wbsHierarchy?[{id:'__level',name:'层级',type:'int32'}]:[])];
   const cols=orderedOutputColumns<any>(fields,gridColumnOrder(requestedColumns,fields.map((f:any)=>f.id)));
   const levels=new Map((result.wbsHierarchy||[]).map((node:any)=>[node.id,node.depth+1]));
-  projected=projected.map((r:any)=>({...r,data:{...r.data,...(plan?planFilterValues(r.id,plan):{}),__status:({draft:'草稿',approved:'有效',obsolete:'作废',pending:'待审批',rejected:'退回'} as any)[r.status]||r.status,__level:levels.get(r.id)||'—'}}));
-  requireThat(
-    projected.every((r:any) =>
-      cols.every((f: any) => displayValue(r.data[f.id]).length <= 32767),
-    ),
-    400,
-    "存在超过Excel单元格32767字符上限的值，请拆分内容；本次未导出，避免数据截断",
-  );
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("数据");
-  sheet.columns = cols.map((f:any)=>({header:f.name,key:f.id,width:f.id==='__status'?14:22}));
-  for (const r of projected)
-    sheet.addRow({
-      ...Object.fromEntries(
-        Object.entries(r.data).map(([key, value]) => [
-          key,
-          isReference(cols.find((f:any)=>f.id===key)||{type:'text'})
-            ? (r.references?.[key]?.items||[]).map((item:any)=>item.label===item.id?'关联记录':item.label).join('；')+(r.references?.[key]?.restricted?'（部分关联不可读取）':'')
-            : typeof value === "object" && value !== null ? displayValue(value) : value,
-        ]),
-      ),
-    });
-  sheet.getRow(1).font = { bold: true };
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  await audit(pool, a.workspace_id, req.user.id, "导出数据", table.id, {
-    count: rows.length,
-  });
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename*=UTF-8''${encodeURIComponent(table.name)}.xlsx`,
-  );
-  res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  await workbook.xlsx.write(res);
-  res.end();
+  const directory = await mkdtemp(join(tmpdir(),'studio-xlsx-'));
+  const filename = join(directory,'export.xlsx');
+  try {
+    const output = createWriteStream(filename);
+    const completion = finished(output);
+    void completion.catch(()=>{});
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({stream:output,useStyles:true});
+    const rowCapacity = 1_048_575;
+    const columnCapacity = 16_384;
+    const statusLabels: Record<string,string> = {draft:'草稿',approved:'有效',obsolete:'作废',pending:'待审批',rejected:'退回'};
+    function makeSheets(part:number){
+      const sheets = [];
+      for(let offset=0;offset<cols.length;offset+=columnCapacity){
+        const fields = cols.slice(offset,offset+columnCapacity);
+        const name = part || offset ? `数据 ${part+1}-${offset/columnCapacity+1}` : '数据';
+        const sheet = workbook.addWorksheet(name,{views:[{state:'frozen',ySplit:1}]});
+        sheet.columns = fields.map(field=>({header:field.name,key:field.id,width:field.id==='__status'?14:22}));
+        sheet.getRow(1).font = {bold:true};
+        sheet.getRow(1).commit();
+        sheets.push({sheet,fields});
+      }
+      return sheets;
+    }
+    let count = 0;
+    let sheets = makeSheets(0);
+    try {
+      for await(const row of source){
+        if(wanted && !wanted.has(row.id))continue;
+        if(res.destroyed)throw Error('导出连接已关闭');
+        if(count && count%rowCapacity===0){
+          sheets.forEach(({sheet})=>sheet.commit());
+          sheets = makeSheets(count/rowCapacity);
+        }
+        const values = {...row.data,...(plan?planFilterValues(row.id,plan):{}),__status:statusLabels[row.status]||row.status,__level:levels.get(row.id)||'—'};
+        for(const {sheet,fields} of sheets){
+          const cells = fields.map(field=>{
+            const reference = row.references?.[field.id];
+            const raw = values[field.id];
+            const value = isReference(field)
+              ? (reference?.items||[]).map((item:any)=>item.label===item.id?'关联记录':item.label).join('；')+(reference?.restricted?'（部分关联不可读取）':'')
+              : typeof raw === 'object' && raw !== null ? displayValue(raw) : raw;
+            requireThat(displayValue(value).length<=32767,400,'存在超过Excel单元格32767字符上限的值，请拆分内容');
+            return value;
+          });
+          sheet.addRow(cells).commit();
+        }
+        count++;
+        if(count%500===0)await new Promise<void>(resolve=>setImmediate(resolve));
+      }
+      requireThat(!wanted||count===wanted.size,400,'部分所选记录不在当前筛选范围，请重新选择');
+      sheets.forEach(({sheet})=>sheet.commit());
+      await Promise.all([workbook.commit(),completion]);
+    } catch(error) {
+      output.destroy();
+      await completion.catch(()=>{});
+      throw error;
+    }
+    await audit(pool,a.workspace_id,req.user.id,'导出数据',table.id,{count});
+    await new Promise<void>((resolve,reject)=>res.download(filename,table.name+'.xlsx',error=>error?reject(error):resolve()));
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+
 });
 data.get("/tables/:table/views", async (req, res) => {
   const { table } = await tableAccess(req.user.id, id.parse(req.params.table));

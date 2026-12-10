@@ -219,15 +219,10 @@ export async function executeView(
         await client.query(
           "SELECT * FROM records WHERE table_id=$1 AND lifecycle='active' AND status='approved'" +
             (own ? " AND created_by=$2" : "") +
-            " ORDER BY created_at,id LIMIT 10001",
+            " ORDER BY created_at,id",
           own ? [s.table.id, user] : [s.table.id],
         )
       ).rows;
-      requireThat(
-        rows.length <= 10000,
-        400,
-        "视图单个源表最多10000条，请筛选源记录状态或拆分源表",
-      );
       records.push(
         rows
           .filter((r) => rowAllowed(s.permission, r, user))
@@ -265,11 +260,6 @@ export async function executeView(
           ? [{}]
           : []) {
         next.push([...row, r]);
-        requireThat(
-          next.length <= 10000,
-          400,
-          "关联结果超过10000条，请调整关联条件",
-        );
       }
     }
     joined = next;

@@ -1,0 +1,26 @@
+.page-jump-wrap{position:relative;display:inline-flex;align-items:center}
+.page-jump-wrap>.page-number{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;cursor:text}
+.page-jump-wrap>.page-number[aria-disabled=true]{cursor:default}
+.page-jump-wrap .page-number>input{width:5ch;min-width:0;height:20px;min-height:0;margin:0;padding:0 3px;border:1px solid currentColor;border-radius:2px;background:var(--surface,#fff);color:var(--text,#234);font:inherit;text-align:center}
+.page-jump-error{position:absolute;bottom:calc(100% + 5px);right:0;white-space:nowrap;background:var(--surface,#fff);color:#bd3434;border:1px solid #dfb4b4;padding:4px 8px;border-radius:3px;z-index:20}
+
+@media (max-width: 1100px), (pointer: coarse) {
+  .sheet-module .record-pagination, .record-pagination {
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .record-pagination > button, .record-pagination .page-number {
+    flex-shrink: 0;
+    min-height: 34px;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 600px) {
+  .record-pagination > .pagination-count { display: none; }
+}

@@ -23,7 +23,7 @@ export default function InlineRecordRow({table,columns,onSaved,onCancel,record,e
   const st=state.current;
   if(st.finishing)return;
   st.finishing=true;setBusy(true);setError('');
-  try{await onSaved();}
+  try{await onSaved(st.id);}
   catch(e){setError((e as Error).message);}
   finally{st.finishing=false;setBusy(false);}
  }

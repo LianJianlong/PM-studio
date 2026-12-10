@@ -1,5 +1,14 @@
 # Release history
 
+## 1.0.5 · 2026-12-10
+
+- Added touch pagination, cross-device column layouts, and clearer draft visibility.
+- Added bounded-batch processing for large table and planning views, plus incremental XLSX generation.
+- Added searchable multi-department role scope and shared permission editors in the data directory.
+- Added a 200-account limit and a queue for the 50 concurrent API slots.
+
+
+
 ## 0.62.38 — Public refresh, 2026-12-05
 
 Since the first public source release (0.62.29):

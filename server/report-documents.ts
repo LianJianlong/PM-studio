@@ -1,3 +1,4 @@
+import {departmentScope,departmentAllowed} from './auth.ts';
 import {reportAssessment} from '../shared/report-assessment.ts';
 import {reportCategories} from '../shared/report-template-catalog.ts';
 import {installReportTemplates} from './report-template-suite.ts';
@@ -139,7 +140,7 @@ reportDocuments.get("/projects/:project/report-datasets", async (req, res) => {
 });
 reportDocuments.get("/projects/:project/report-departments", async (req, res) => {
   const a = await access(req.user.id, id.parse(req.params.project));
-  res.json((await pool.query("SELECT id,name FROM departments WHERE project_id=$1" + (!canManage(a) && a.department_id ? " AND id=$2" : "") + " ORDER BY name", !canManage(a) && a.department_id ? [a.id, a.department_id] : [a.id])).rows);
+  res.json((await pool.query("SELECT id,name FROM departments WHERE project_id=$1" + (!canManage(a) && departmentScope(a).length ? " AND id=ANY($2::uuid[])" : "") + " ORDER BY name", !canManage(a) && departmentScope(a).length ? [a.id, departmentScope(a)] : [a.id])).rows);
 });
 reportDocuments.get("/projects/:project/report-documents", async (req, res) => {
   const a = await access(req.user.id, id.parse(req.params.project));
@@ -205,7 +206,7 @@ reportDocuments.put("/report-documents/:id", async (req, res) => {
       const source = sources[b.source || "record_summary"];
       requireThat(!!source && !!b.dimension && Object.hasOwn(source.dimensions, b.dimension) && !!b.metric && Object.hasOwn(source.metrics, b.metric), 400, "报表数据字段不受支持");
       if (b.departmentId) {
-        requireThat(canManage(permission) || !permission.department_id || permission.department_id === b.departmentId, 403, "没有该部门的数据权限");
+        requireThat(departmentAllowed(permission,b.departmentId), 403, "没有该部门的数据权限");
         requireThat((await pool.query("SELECT 1 FROM departments WHERE id=$1 AND project_id=$2", [b.departmentId, row.project_id])).rowCount, 400, "部门不属于当前项目");
       }
     }
@@ -303,7 +304,7 @@ export async function reportSeries(user: string, projectId: string, input: Serie
   requireThat(!input.dimension2, 400, "交叉统计请使用业务数据表");
   requireThat(Object.hasOwn(source.dimensions, input.dimension) && Object.hasOwn(source.metrics, input.metric), 400, "不支持的数据维度或指标");
   const departmentId = !canManage(a) && a.department_id ? a.department_id : input.departmentId;
-  requireThat(!input.departmentId || canManage(a) || !a.department_id || a.department_id === input.departmentId, 403, "没有该部门的数据权限");
+  requireThat(!input.departmentId || departmentAllowed(a,input.departmentId), 403, "没有该部门的数据权限");
   let departmentName: string | undefined;
   if (departmentId) {
     const dept = (await pool.query("SELECT name FROM departments WHERE id=$1 AND project_id=$2", [departmentId, a.id])).rows[0];
@@ -323,8 +324,9 @@ export async function reportSeries(user: string, projectId: string, input: Serie
   }
   const column = input.dimension;
   const metric = sqlMetrics[input.source][input.metric];
-  const where = `project_id=$1${departmentId ? " AND department_id=$2" : ""}`;
-  const params = departmentId ? [a.id, departmentId] : [a.id];
+  const departments = departmentId?[departmentId]:canManage(a)?[]:departmentScope(a);
+  const where = `project_id=$1${departments.length ? " AND department_id=ANY($2::uuid[])" : ""}`;
+  const params = departments.length ? [a.id,departments] : [a.id];
   const [grouped, total] = await Promise.all([
     pool.query(`SELECT COALESCE(${column}::text,'未设置') AS label, ${metric} AS value, COUNT(*) OVER() AS group_count FROM analytics.${input.source} WHERE ${where} GROUP BY ${column} ORDER BY value DESC NULLS LAST LIMIT 30`, params),
     pool.query(`SELECT ${metric} AS value FROM analytics.${input.source} WHERE ${where}`, params),
@@ -336,7 +338,7 @@ reportDocuments.get("/projects/:project/report-series", async (req, res) => {
   res.json(await reportSeries(req.user.id, id.parse(req.params.project), seriesInput.parse(req.query)));
 });
 
-const scopeKey = (a: any) => JSON.stringify([a.role, a.department_id, [...a.table_ids].sort(), [...a.hidden_columns].sort(), a.row_scope, a.can_export, a.expires_at, a.revision]);
+const scopeKey = (a: any) => JSON.stringify([a.role, departmentScope(a), [...a.table_ids].sort(), [...a.hidden_columns].sort(), a.row_scope, a.can_export, a.expires_at, a.revision]);
 const tableKey = (table: any) => JSON.stringify([table.object_version, table.department_id, table.lifecycle, table.columns,table.definition,table.source_revisions]);
 export async function generateReportWorkbook(user:string,documentId:string,expected?:number,timeZone?:string) {
   const { row, permission } = await document(user, documentId);

@@ -12,3 +12,11 @@ html[data-theme="dark"] .md-workbench{background:#182635;border-color:#334657}ht
 
 /* Widget width follows the viewport even after displaying long image source lines. */
 .md-editor-pane{container-type:inline-size}.md-live-table{width:calc(100cqw - 48px);max-width:calc(100cqw - 48px)}.md-live-table table{table-layout:fixed;min-width:calc(var(--md-table-columns,2)*110px)}.md-live-table input{min-width:0;box-sizing:border-box}.md-live-image{max-width:calc(100cqw - 48px)}
+.toolbox-maximize{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.toolbox.toolbox-is-maximized{position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;box-sizing:border-box;padding:10px 14px;background:var(--surface,#fff);gap:8px;isolation:isolate}
+body.toolbox-maximized{overflow:hidden}
+.toolbox-is-maximized>.sheet-heading{margin:0;min-height:32px}
+.toolbox-is-maximized>.toolbox-content{min-width:0;min-height:0}
+.toolbox-is-maximized .unit-converter{max-width:none}
+html[data-theme="dark"] .toolbox.toolbox-is-maximized{background:#182635}
+@media(max-width:700px){.toolbox.toolbox-is-maximized{padding:7px 8px}.toolbox-maximize{padding:5px 8px}.toolbox-is-maximized>.plan-topline .local-tabs{overflow-x:auto;flex-wrap:nowrap}}

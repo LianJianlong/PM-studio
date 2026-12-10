@@ -30,8 +30,9 @@ const day = (date: string, offset: number) => {
 };
 export default function Planning() {
     const [propertiesCollapsed, toggleProperties] = usePanelCollapsed("plan-properties");
-    const {project,context,tick,reload,notify,boot,canLeave}=useApp();
+    const {project,context,tick,reload,notify,boot,canLeave,notificationTarget}=useApp();
     const [tab, setTab] = useRememberedState(`planning-tab:${boot.user.id}:${project.id}`,"wbs");
+    useEffect(()=>{if(notificationTarget?.kind==='activity'&&notificationTarget.project_id===project.id)setTab('table')},[notificationTarget,project.id]);
     const [pathRank,setPathRank]=useRememberedState(`gantt-path:${boot.user.id}:${project.id}`,0);
     const [quickFilter,setQuickFilter]=useRememberedState(`gantt-filter:${boot.user.id}:${project.id}`,'all');
     const [planRevision,setPlanRevision]=useState(0);

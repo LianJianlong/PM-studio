@@ -1,3 +1,4 @@
+import ProjectAttention from './ProjectAttention';
 import UserAvatar,{AvatarContent} from './UserAvatar';
 import SearchableSelect from './SearchableSelect';
 import {Fragment} from 'react';
@@ -58,7 +59,7 @@ function Login({ onLogin, language, onLanguage }: {
         </div>
         <h1>{__ui("让项目的每一步，")}<br />{__ui("都有据可循。")}</h1>
         <p>{__ui("计划、数据与协作，在同一个工作空间汇合。")}</p>
-        <div className="login-network">{['计划','实施','调整','反馈','交付'].map((label,i)=><Fragment key={label}>{i>0&&<i/>}<span>{__ui(label)}</span></Fragment>)}</div>
+        <div className="login-network">{['计划','实施','控制','调整','交付'].map((label,i)=><Fragment key={label}>{i>0&&<i role="img" aria-label={__ui(i<4?'双向连接':'单向连接')}><svg viewBox="0 0 32 14" preserveAspectRatio="none" aria-hidden="true"><path d={'M1 7H31 M25 2L31 7L25 12'+(i<4?' M7 2L1 7L7 12':'')}/></svg></i>}<span>{__ui(label)}</span></Fragment>)}</div>
         <small>{__ui("项目全周期管理平台")}</small>
       </div>
       <div className="login-form">
@@ -279,6 +280,12 @@ export default function App() {
             <button className="icon-button create-menu" title={__ui("创建工作空间或项目")} aria-label={__ui("创建工作空间或项目")} onClick={() => setDialog("create")}>
               <Plus size={20}/>
             </button>
+            <ProjectAttention key={project?.id||'none'} onOpen={async item=>{
+              if(!(await canLeave()))return;
+              setNotificationTarget({kind:item.kind,resource_id:item.id,project_id:project.id,table_id:item.table_id,code:item.code});
+              if(item.kind==='activity')sessionStorage.setItem(`project-studio:v1:planning-tab:${boot.user.id}:${project.id}`,JSON.stringify('table'));
+              setPage(item.kind==='activity'?'planning':'owner-items');setMobile(false);
+            }}/>
             <Notifications onNavigate={async (item) => {
             if (!(await canLeave()))
                 return;
@@ -294,7 +301,7 @@ export default function App() {
             setMobile(false);
         }}/>
             <div className="user-menu">
-              <button className="avatar" onClick={() => setDialog("account")} title={__ui(text("个人设置", "Personal settings"))} aria-label={__ui(text("个人设置", "Personal settings"))}>
+              <button className="avatar" onClick={() => setDialog("avatar")} title={__ui("更换头像")} aria-label={__ui("更换头像")}>
                 {<AvatarContent value={boot.user.avatar} name={boot.user.name}/>}
               </button>
               <button className="text-button" onClick={() => setDialog("account")}>
@@ -339,7 +346,7 @@ export default function App() {
               </label>
             </div>
             <nav id="main-navigation">
-              {__ui(nav.filter(([key])=>key!=="security" || boot.user.system_admin || workspace?.role==="owner" || !!project).map(([key, label, Icon]) => (<button key={key} title={__ui(text(label, navigationLabels[key]))} aria-label={__ui(text(label, navigationLabels[key]))} aria-current={page === key ? "page" : undefined} className={page === key ? "active" : ""} onClick={() => navigate(key)}>
+              {__ui(nav.filter(([key])=>key!=="security" || boot.user.system_admin || workspace?.role==="owner" || !!project).map(([key, label, Icon]) => (<button key={key} data-module={key} title={__ui(text(label, navigationLabels[key]))} aria-label={__ui(text(label, navigationLabels[key]))} aria-current={page === key ? "page" : undefined} className={page === key ? "active" : ""} onClick={() => navigate(key)}>
                   <Icon size={20}/>
                   <span>{__ui(text(label, navigationLabels[key]))}</span>
                 </button>)))}
@@ -442,12 +449,16 @@ export default function App() {
               </Field>
             </Form>
           </Modal>))}
+        {dialog === "avatar" && <Modal title={__ui("更换头像")} onClose={() => setDialog("")}>
+          <UserAvatar value={boot.user.avatar} name={boot.user.name} onSaved={()=>refreshBoot()}/>
+        </Modal>}
         {__ui(dialog === "account" && (<Modal title={__ui(text("个人设置", "Personal settings"))} onClose={() => setDialog("")}>
             <div className="account-summary">
-              <div className="avatar">{<AvatarContent value={boot.user.avatar} name={boot.user.name}/>}</div>
+              <button className="avatar" onClick={()=>setDialog("avatar")} title={__ui("更换头像")} aria-label={__ui("更换头像")}><AvatarContent value={boot.user.avatar} name={boot.user.name}/></button>
               <div>
                 <strong>{boot.user.name}</strong>
                 <p>{boot.user.username}</p>
+                <button className="text-button" onClick={()=>setDialog("avatar")}>{__ui("更换头像")}</button>
               </div>
             </div>
             <UserAvatar value={boot.user.avatar} name={boot.user.name} onSaved={()=>refreshBoot()}/>

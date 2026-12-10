@@ -6,6 +6,7 @@ import "./styles.css";
 import "./preferences.css";
 import "./compact-workspace.css";
 import "./mobile-workspace.css";
+import "./interface-details.css";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

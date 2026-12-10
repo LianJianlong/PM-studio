@@ -1,3 +1,5 @@
+import PageJump from './PageJump';
+import useSyncedColumnOrder from './useSyncedColumnOrder';
 import ColumnFilterButton from './ColumnFilterButton';
 import {emptyColumnFilters,matchesColumnFilters,type ColumnFilters} from '../shared/column-filters';
 import CostManagementPanel from './CostManagementPanel';
@@ -15,7 +17,7 @@ import NativeGridRow,{type NativeColumn} from './NativeGridRow';
 import './table-overrides.css';
 import {formatUiTemplate as __uiFormat} from "./i18n";
 import { translateUiValue as __ui } from "./i18n";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, useApi, useApp, useRememberedState, Modal, Form, Field, ErrorBox, Empty, Confirm, ApproveDialog, } from "./lib";
 import { resourceTicks, resourceText } from "../shared/resource-values";
 const kinds: Record<string, string> = {
@@ -50,7 +52,8 @@ export default function PlanResources({ mode, projectId, activities, resources:b
     const [resourceColumn,setResourceColumn]=useState<{anchor:string;side:'left'|'right'}|{key:string;label:string}|null>(null);
     const [deleteColumn,setDeleteColumn]=useState<NativeColumn|null>(null);
     const [selectedRows,setSelectedRows]=useState<string[]>([]);
-    const [localColumnOrder,setLocalColumnOrder]=useRememberedState<string[]>(`resource-grid:${boot.user.id}:${projectId}:column-order`,[],true);
+    const [localColumnOrder,setLocalColumnOrder]=useSyncedColumnOrder(boot.user.id,useApp().workspace.id,projectId,"plan-resource-pool",`resource-grid:${boot.user.id}:${projectId}:column-order`);
+    const [poolPage,setPoolPage]=useState(1);
     const [dragKey,setDragKey]=useState('');
     const [resourceSort,setResourceSort]=useState<{key:string;direction:1|-1}|null>(null);
     const [resourceGroups,setResourceGroups]=useState<string[]>([]);
@@ -85,7 +88,7 @@ export default function PlanResources({ mode, projectId, activities, resources:b
       let headers:string[],rows:any[][];
       if(mode==='cost'){headers=['作业','资源','分配数量','实际填报工量','剩余工作量','实际加剩余预测工量','成本单价','持续工作日','完成率（%）','计划费用','已完预算费用（挣值）','剩余预算费用','实际费用','剩余资源预测费用','实际加剩余预测费用'];rows=allocations.map(a=>[a.activity?.name,a.resource.name,a.quantity,a.actual_units??'',a.remaining_units??'',a.forecast_total_units??'',a.resource.rate,a.activity?.duration,a.progress,a.planned_cost,a.earned_cost,a.remaining_cost,a.actual_cost,a.remaining_forecast_cost,a.forecast_total_cost]);}
       else if(mode==='load'){headers=['资源','单位','日期','数量','可用容量','超载',loadBasis==='remaining'?'剩余预测费用':'计划费用',...(loadBasis==='remaining'?[]:['实际费用（按计划时段分摊示意）'])];rows=resources.flatMap(r=>r.curve.map((d:any)=>[r.name,r.unit,d.date,d.quantity,d.available_capacity,d.overloaded?'Yes':'No',d.planned_cost,...(loadBasis==='remaining'?[]:[d.actual_cost])]));}
-      else{headers=poolFields.map(f=>f.label);rows=displayed.filter(r=>!selectedRows.length||selectedRows.includes(r.id)).map(r=>poolFields.map(f=>poolValue(r,f.key)));}
+      else{headers=poolFields.map(f=>f.label);rows=allDisplayed.filter(r=>!selectedRows.length||selectedRows.includes(r.id)).map(r=>poolFields.map(f=>poolValue(r,f.key)));}
       if(mode!=='pool'){headers.push('币种');rows=rows.map(row=>[...row,currency]);}
       const cell=(v:any)=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
       const content='\ufeff'+[headers.map(__ui),...rows].map(row=>row.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='project-'+mode+'.csv';a.click();URL.revokeObjectURL(url);
@@ -119,10 +122,15 @@ export default function PlanResources({ mode, projectId, activities, resources:b
     }
     const filterColumns=poolFields.map(f=>({id:f.key,name:f.label,type:numbers.has(f.key)?'decimal':f.options?'single_select':'text',options:f.options}));
     const filteredResources=mode==='pool'?resources.filter(r=>matchesColumnFilters({data:{...r,...r.custom_values,calendar}},filterColumns,poolFilters)):resources;
-    const displayed=mode==='pool'&&(validGroups.length||poolSort)?[...filteredResources].sort((a,b)=>{
+    const allDisplayed=mode==='pool'&&(validGroups.length||poolSort)?[...filteredResources].sort((a,b)=>{
       for(const key of validGroups){const result=compareResource(a,b,key);if(result)return result;}
       return poolSort?compareResource(a,b,poolSort.key)*poolSort.direction:0;
     }):filteredResources;
+    const poolPages=Math.max(1,Math.ceil(allDisplayed.length/50));
+    const displayed=mode==='pool'?allDisplayed.slice((poolPage-1)*50,poolPage*50):allDisplayed;
+    useEffect(()=>{setPoolPage(1);setSelectedRows([])},[JSON.stringify([poolSort,validGroups,poolFilters])]);
+    useEffect(()=>{if(poolPage>poolPages)setPoolPage(poolPages)},[poolPages,poolPage]);
+    function turnPoolPage(next:number){setPoolPage(next);setSelectedRows([])}
     function poolValue(r:any,key:string){
       if(key==='calendar')return calendar;
       if(key==='kind')return __ui(kinds[r.kind]);
@@ -262,10 +270,10 @@ export default function PlanResources({ mode, projectId, activities, resources:b
               {displayed.map((r,index)=><Fragment key={r.id}>
                 {mode==='pool'&&validGroups.length>0&&(index===0||validGroups.some(key=>compareResource(displayed[index-1],r,key)!==0))&&<tr className="group-row"><td colSpan={poolFields.length+2}>{validGroups.map(key=>String(poolValue(r,key))).join(' / ')}</td></tr>}
                 {mode==='pool'&&inline?.new&&inline.insert_before===r.id&&resourceRow(inline)}
-                {mode==='pool'&&inline?.id===r.id?resourceRow(inline,index+1):<tr data-sheet-record={r.id} className={selectedRows.includes(r.id)?'selected':''}>
+                {mode==='pool'&&inline?.id===r.id?resourceRow(inline,(poolPage-1)*50+index+1):<tr data-sheet-record={r.id} className={selectedRows.includes(r.id)?'selected':''}>
                   {mode==='pool'&&<td className="check-cell sheet-row-header">
                     {canCreate&&!inline&&<RowInsertHandle onInsert={()=>setInline({new:true,insert_before:r.id})}/>}
-                    <span className="sheet-row-number" aria-hidden="true">{index+1}</span>
+                    <span className="sheet-row-number" aria-hidden="true">{(mode==='pool'?(poolPage-1)*50:0)+index+1}</span>
                     <input type="checkbox" aria-label={__uiFormat('选择记录 {0}',[r.code||r.name])} checked={selectedRows.includes(r.id)} disabled={!!inline} onChange={e=>setSelectedRows(rows=>e.target.checked?[...rows,r.id]:rows.filter(id=>id!==r.id))}/>
                   </td>}
                   {mode==='pool'?poolFields.map(f=><td key={f.key} data-sheet-field={f.key} tabIndex={0} data-label={f.label} onDoubleClick={e=>{if(canWrite&&!inline&&!f.readonly)setInline({...r,_focusField:f.key,_rowHeight:e.currentTarget.parentElement?.getBoundingClientRect().height})}}>{poolValue(r,f.key)}
@@ -281,13 +289,14 @@ export default function PlanResources({ mode, projectId, activities, resources:b
                   </td>
                 </tr>}</Fragment>)}
               {mode==='pool'&&inline?.new&&!inline.insert_before&&resourceRow(inline)}
-              {mode==='pool'&&canCreate&&!inline?.new&&<tr className="record-add-space" onClick={()=>{if(!inline)setInline({new:true})}}><td colSpan={poolFields.length+2}><button type="button">{__ui('点击此处新增...')}</button></td></tr>}
+              {mode==='pool'&&canCreate&&!inline?.new&&<tr className="record-add-space" onClick={()=>{if(!inline&&displayed.length<50)setInline({new:true})}}><td colSpan={poolFields.length+2}><button type="button" disabled={displayed.length>=50}>{__ui(displayed.length>=50?'本页已满，请翻转至下一页':'点击此处新增...')}</button></td></tr>}
             </tbody>
           </table>))}
         {mode==='load'&&loadBasis==='remaining'&&resources.some(r=>Number(r.remaining_unplaced_quantity)>0)&&<p className='help'>{__ui('部分剩余工作受强制日期约束，未排入负荷曲线；剩余工量和费用仍保留，请核对排程检查。')}</p>}
       {mode==='load'&&<p className='help'>{__ui(loadBasis==='remaining'?'剩余预测按项目状态日期或今天排布，不代表已发生工量；实际费用不分摊到未来。':'计划负荷使用原计划分配量；查看剩余投入调整请切换到剩余预测负荷。')}</p>}
       {mode==="pool"&&<><SheetScrollSpace/><SheetNavigation/></>}
       </div>
+      {mode==='pool'&&<div className="table-footer record-pagination"><span>{__uiFormat('每页50条，共{0}条',[allDisplayed.length])}</span><button disabled={poolPage<=1||!!inline} onClick={()=>turnPoolPage(1)}>{__ui('首页')}</button><button disabled={poolPage<=1||!!inline} onClick={()=>turnPoolPage(poolPage-1)}>{__ui('上一页')}</button><PageJump page={poolPage} pages={poolPages} disabled={!!inline} onChange={turnPoolPage}/><button disabled={poolPage>=poolPages||!!inline} onClick={()=>turnPoolPage(poolPage+1)}>{__ui('下一页')}</button><button disabled={poolPage>=poolPages||!!inline} onClick={()=>turnPoolPage(poolPages)}>{__ui('尾页')}</button></div>}
       {__ui(!resources.length && <Empty text={__ui("请在资源池新增资源，再分配到作业")}/>)}
       {curve&&mode==='load'&&<ResourceTimeCurves key={projectId+':'+curve.id} projectId={projectId} initialResource={curve.id} onClose={()=>setCurve(null)}/>}
       {__ui(assign && (<Modal title={__ui("分配资源到作业")} onClose={() => setAssign(null)}>

@@ -10,7 +10,7 @@ Open-source, self-hosted project management for engineering & construction teams
 [**Product tour · 产品导览**](https://lianjianlong.github.io/PM-studio/) · [**90-second screen tour · 90秒导览**](https://lianjianlong.github.io/PM-studio/images/pm-studio-tour.mp4) · [**Latest release · 最新版本**](https://github.com/LianJianlong/PM-studio/releases/latest) · [**中文介绍**](#简体中文)
 
 [![CI](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml)
-**Apache-2.0 · Chinese / English · V0.62.38 · Early access**
+**Apache-2.0 · Chinese / English · V1.0.5 · Early access**
 
 </div>
 

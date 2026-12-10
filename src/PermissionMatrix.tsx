@@ -89,7 +89,8 @@ function MultiScope({ label, values, options, disabled, onChange, emptyText, }: 
       </div>
     </details>);
 }
-export default function PermissionMatrix({ project, tables, initialUser = "", }: {
+export default function PermissionMatrix({ project, tables, initialUser = "", focus, }: {
+    focus?: {kind:"department"|"table";id:string};
     project: any;
     tables: any[];
     initialUser?: string;
@@ -180,7 +181,7 @@ export default function PermissionMatrix({ project, tables, initialUser = "", }:
               {__ui([
             "成员",
             "项目角色",
-            "增", "删", "改", "查", "层级范围",
+            "查", "增", "改", "删", "层级范围",
             "部门",
             "数据表",
             "隐藏列标识",
@@ -224,12 +225,16 @@ export default function PermissionMatrix({ project, tables, initialUser = "", }:
                   <CrudChecks grant={owner ? { role: 'owner' } : g} scope="$data" label={u.username + __ui(' 项目数据')} disabled={disabled} onChange={patch => update(u, patch)}/>
                   <td><button disabled={!g && !owner} onClick={() => setHierarchyUser(hierarchyUser === u.user_id ? '' : u.user_id)}>{__ui("层级权限")}</button></td>
                   <td>
-                    <select aria-label={__ui(label("部门范围"))} disabled={disabled} value={g?.department_id || ""} onChange={(e) => update(u, { department_id: e.target.value || null })}>
+                    {g?.project_role_id ? (() => {
+                      const ids=roleDefinitions?.find(role=>role.id===g.project_role_id)?.grant_config.department_ids;
+                      const scope=ids??(g.department_id?[g.department_id]:[]);
+                      return scope.length?context.departments.filter((department:any)=>scope.includes(department.id)).map((department:any)=>department.name).join('、'):__ui("全部部门");
+                    })() : (                    <select aria-label={__ui(label("部门范围"))} disabled={disabled} value={g?.department_id || ""} onChange={(e) => update(u, { department_id: e.target.value || null })}>
                       <option value="">{__ui("全部部门")}</option>
                       {__ui(context.departments.map((d: any) => (<option key={d.id} value={d.id}>
                           {d.name}
                         </option>)))}
-                    </select>
+                    </select>)}
                   </td>
                   <td>
                     <MultiScope label={__ui(label("数据表范围"))} disabled={disabled} values={g?.table_ids || []} options={tables.map((t) => ({
@@ -280,7 +285,7 @@ export default function PermissionMatrix({ project, tables, initialUser = "", }:
           </tbody>
         </table>
       </div>
-      {__ui(hierarchyUser && data.rows.find(u => u.user_id === hierarchyUser) && (() => { const u = data.rows.find(u => u.user_id === hierarchyUser)!; const g = drafts[u.user_id] ? drafts[u.user_id].grant : u.grant; return <PermissionHierarchy key={u.user_id} project={project} tables={tables} user={u} grant={u.workspace_role === 'owner' ? clean({ role: 'owner' }) : g} disabled={u.workspace_role === 'owner' || !g || g.role === 'manager' || !!g.project_role_id} onChange={patch => update(u, patch)}/>; })())}
+      {__ui(hierarchyUser && data.rows.find(u => u.user_id === hierarchyUser) && (() => { const u = data.rows.find(u => u.user_id === hierarchyUser)!; const g = drafts[u.user_id] ? drafts[u.user_id].grant : u.grant; return <PermissionHierarchy key={u.user_id} project={project} tables={tables} focus={focus} user={u} grant={u.workspace_role === 'owner' ? clean({ role: 'owner' }) : {...g,department_ids:roleDefinitions?.find(role=>role.id===g?.project_role_id)?.grant_config.department_ids}} disabled={u.workspace_role === 'owner' || !g || g.role === 'manager' || !!g.project_role_id} onChange={patch => update(u, patch)}/>; })())}
       {__ui(!rows.length && <Empty text={__ui("没有匹配的成员")}/>)}
       <p className="help">{__ui("自定义角色的权限在项目角色管理中维护，用户分配时可设置授权到期时间。")}</p>
       <p className="help">{__ui("经理角色拥有整个项目的管理权限，部门、表、隐藏列和记录范围不限制经理。普通角色的数据表范围与部门取交集；隐藏列按标识作用于项目内同名字段。到期留空为长期有效。切换项目、模块或关闭页面前请保存修改。")}</p>

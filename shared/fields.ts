@@ -176,7 +176,7 @@ export function exactSum(values: unknown[], scale?: number): string {
   const parts = values
     .filter((v) => v !== null && v !== undefined && v !== "")
     .map((v) => decimalParts(String(v)));
-  const places = scale ?? Math.max(0, ...parts.map((p) => p.scale));
+  const places = scale ?? parts.reduce((max, part) => Math.max(max, part.scale), 0);
   let sum = 0n;
   for (const p of parts) {
     if (p.scale > places) throw Error("统计精度不匹配");

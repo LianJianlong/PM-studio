@@ -41,3 +41,10 @@ html[data-theme="dark"] .rd-paper button { background: #eef9f6; color: #087d75; 
 
 .login-language {display:flex;align-items:center;gap:12px;margin-bottom:24px}.login-language select{width:auto}
 .modal.wide:has(.permission-grid){width:min(1280px,calc(100vw - 32px))}
+.modal.wide:has(.role-department-picker){width:min(1180px,calc(100vw - 28px))}
+.role-department-picker>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px}
+.modal:has(.role-department-picker) .hierarchy-panel .grid-scroll{overflow:auto}
+.role-department-picker>.permission-picker-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.role-department-picker>.department-options{max-height:160px;overflow:auto}
+.role-quick-grants .checkbox-label{display:inline-flex;margin-inline-end:18px}
+.modal:has(.role-department-picker) .hierarchy-grid .crud-cell{width:72px}

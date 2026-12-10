@@ -1,0 +1,9 @@
+/* Restrained details only: existing backgrounds, type and status colors stay intact. */
+:root{--detail-line:#b59b762e;--detail-folder:#a47e48;--detail-document:#8c7967;--detail-tool:#a17b68}
+html[data-theme="dark"]{--detail-line:#c9b39238;--detail-folder:#c8ab7d;--detail-document:#bead9b;--detail-tool:#c8a58d}
+.toolbox>.sheet-heading,.sheet-module .sheet-heading{box-shadow:inset 0 -1px 0 var(--detail-line)}
+.sidebar nav button[data-module="files"]:not(.active)>svg{color:var(--detail-folder)}
+.sidebar nav button[data-module="drawing"]:not(.active)>svg{color:var(--detail-tool)}
+.sidebar nav button[data-module="reports"]:not(.active)>svg{color:var(--detail-document)}
+.catalog :is(.lucide-folder,.lucide-folder-open),.project-file-name>.lucide-folder{color:var(--detail-folder)}
+.catalog :is(.lucide-table,.lucide-table-2),.project-file-name>.lucide-file{color:var(--detail-document)}

@@ -1,3 +1,4 @@
+import ObjectPermissions from './ObjectPermissions';
 import {copyTableSource} from "./table-transfer-clipboard";
 import TransferTable from "./TransferTable";
 import {formatUiTemplate as __uiFormat} from "./i18n";
@@ -29,6 +30,7 @@ export default function CatalogActions({ kind, object, onCreateTable, }: {
     const [remove, setRemove] = useState<any>(null);
     const [create, setCreate] = useState(false);
     const [createDepartment, setCreateDepartment] = useState(false);
+    const [permissions,setPermissions]=useState(false);
     const [busy, setBusy] = useState(false);
     const [transfer,setTransfer]=useState(false);
     const [move, setMove] = useState(false);
@@ -73,6 +75,7 @@ export default function CatalogActions({ kind, object, onCreateTable, }: {
       {__ui(createPortal(<>
           {__ui(menu && (<CatalogMenu name={object.name} anchor={menu} onClose={closeMenu}>
               <div className="catalog-action-list">
+                {(kind==='department'||kind==='table') && (workspace.role==='owner'||boot.user.system_admin) && !object.is_view && !object.is_mapping && <button role="menuitem" onClick={()=>{setMenu(null);setPermissions(true)}}>{__ui('权限设置')}</button>}
                 {__ui(kind === "table" && canManage && (<button role="menuitem" onClick={() => {
                         setMenu(null);
                         setMove(true);
@@ -120,6 +123,7 @@ export default function CatalogActions({ kind, object, onCreateTable, }: {
                     : "删除的对象可在对象管理中恢复。")}
               </p>
             </CatalogMenu>))}
+          {permissions&&(kind==='department'||kind==='table')&&<ObjectPermissions focus={{kind,id:object.id}} name={object.name} onClose={()=>setPermissions(false)}/>}
           {__ui(edit && (<Modal title={__uiFormat("重命名：{0}", [edit.name])} onClose={() => setEdit(null)}>
               <Form onClose={() => setEdit(null)} onSubmit={async (d) => {
                     await api(kind === "department"

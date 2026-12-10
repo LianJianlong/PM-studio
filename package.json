@@ -1,6 +1,6 @@
 {
   "name": "project-studio",
-  "version": "0.62.38",
+  "version": "1.0.5",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,3 +1,4 @@
+import {projectAttention} from './project-attention.ts';
 import {workspaceStorage} from './workspace-storage.ts';
 import {printForms} from './print-forms.ts';
 import {publicLoginAppearance,loginAppearance} from './login-appearance.ts';
@@ -94,7 +95,7 @@ app.use(
 );
 app.use(cookieParser());
 app.use('/api',runtimeMetrics);
-app.use('/api',requestBudget(128,128));
+app.use('/api',requestBudget(50,50,true));
 const normalJson=express.json({limit:'2mb'}),uploadJson=express.json({limit:'7mb'}),uploadBudget=requestBudget(8,2);
 app.use(async(req,res,next)=>{
  const upload=req.method==='POST'&&/^\/api\/(?:projects\/[a-f0-9-]{36}\/files|files\/[a-f0-9-]{36}\/versions)$/.test(req.path);
@@ -180,11 +181,12 @@ app.post(
 );
 app.use("/api", operationRecorder);
 app.use("/api", authenticate);
-app.use('/api',requestBudget());
+app.use('/api',requestBudget(50,8,true));
 app.use('/api',rateLimit({windowMs:60_000,limit:600,keyGenerator:req=>req.user.id,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'操作频率过高，请稍后重试'}}));
 app.use('/api',securityRoutes);
 app.use('/api',securityConsole);
 app.use("/api", (req, _res, next) => requestActor.run(req.user.id, next));
+app.use("/api",projectAttention);
 app.use('/api',loginAppearance);
 app.use('/api',atomicAI);
 app.get("/api/manual", (_req, res) => {
