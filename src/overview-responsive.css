@@ -1,0 +1,110 @@
+.project-overview {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.project-overview :is(.page-heading, .section-heading) {
+  flex-wrap: wrap;
+}
+.project-overview :is(.page-heading > div:not(.heading-icon), .section-heading > h3, .metric > div:last-child, .dashboard-todos > li > span) {
+  min-width: 0;
+}
+.project-overview .page-heading > div:nth-child(2) {
+  flex: 1 1 180px;
+}
+.project-overview :is(h1, h3, p, .help, .metric strong, .dashboard-todos span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.project-overview .heading-actions {
+  max-width: 100%;
+}
+.project-overview .stage-line > div {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 5px;
+  overflow: visible;
+}
+.project-overview .stage-line span {
+  flex: 1 1 90px;
+  min-width: 0;
+  margin-left: 0;
+  clip-path: none;
+  border-radius: 4px;
+  white-space: normal;
+}
+.project-overview :is(.metrics > *, .dashboard-grid > *, .earned-metrics > *) {
+  min-width: 0;
+}
+.project-overview .metric-icon {
+  flex-shrink: 0;
+}
+.project-overview .dashboard-todos > li {
+  flex-wrap: wrap;
+}
+.project-overview .dashboard-todos > li > span:first-child {
+  flex: 1 1 160px;
+}
+.project-overview .dashboard-ledger-scroll {
+  max-width: 100%;
+}
+.project-overview .dashboard-ledger-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.project-overview .dashboard-ledger-table :is(th, td) {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .project-overview .stage-line {
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .project-overview .stage-line > strong {
+    flex-basis: 52px;
+  }
+  .project-overview .dashboard-ledger-table,
+  .project-overview .dashboard-ledger-table tbody,
+  .project-overview .dashboard-ledger-table tr {
+    display: block;
+  }
+  .project-overview .dashboard-ledger-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .project-overview .dashboard-ledger-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 80px) minmax(0, 1fr);
+    gap: 10px;
+    max-width: none;
+  }
+  .project-overview .dashboard-ledger-table td::before {
+    content: attr(data-label);
+    color: var(--muted, #637887);
+    font-weight: 600;
+  }
+  .project-overview .dashboard-ledger-table td[colspan] {
+    display: block;
+  }
+  .project-overview .dashboard-ledger-table td[colspan]::before {
+    content: none;
+  }
+  .project-overview .dashboard-ledger-table tr + tr {
+    border-top: 2px solid var(--border, #e0e9e7);
+  }
+}
+@media (max-width: 600px) {
+  .project-overview .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-overview .heading-actions {
+    flex-basis: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}

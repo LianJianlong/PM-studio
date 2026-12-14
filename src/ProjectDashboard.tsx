@@ -10,6 +10,7 @@ import { Chart, chartTypes } from "./ReportDesigner";
 import { formatExact, displayValue } from "../shared/fields";
 import { evaluateFormula } from "../shared/formulas";
 import "./project-dashboard.css";
+import "./overview-responsive.css";
 function OriginalTable({ widget, project, tick, }: {
     widget: any;
     project: string;
@@ -120,7 +121,7 @@ export default function ProjectDashboard() {
                 }}>{__ui("移除图表")}</button>))}
       </section>);
     }
-    return (<>
+    return (<div className="project-overview">
       <Overview compact/>
       <div className="dashboard-grid">
         {__ui(ordered.map(card))}
@@ -301,5 +302,5 @@ export default function ProjectDashboard() {
             <p className="help">{__ui("修改源表后图表动态更新。视图不复制数据，也不扩大权限。S曲线累计同单位的每日增量，不混用百分比与工程量。")}</p>
           </Form>
         </Modal>))}
-    </>);
+    </div>);
 }

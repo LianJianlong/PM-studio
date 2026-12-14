@@ -1,6 +1,7 @@
+import type {IDocumentBody} from '@univerjs/core';
 import {DocumentDataModel} from '@univerjs/core';
 // Normalize semantic HTML before handing it to Univer's clipboard converter.
-// Its clipboard grammar expects styled paragraphs/spans rather than HTML headings.
+// Retain semantic headings so Univer can preserve their named styles.
 export function prepareUniverHtml(html:string){
  const tree=new DOMParser().parseFromString(html,'text/html');
  const blocks=new Set(['P','H1','H2','H3','H4','H5','H6','UL','OL','TABLE','DIV','BLOCKQUOTE','PRE','HR']);
@@ -11,8 +12,27 @@ export function prepareUniverHtml(html:string){
  if(node.nodeType!==1&&node.nodeType!==3)continue;
  if(!paragraph){paragraph=tree.createElement('p');node.before(paragraph)}paragraph.append(node);
  }}
- tree.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(el=>{const p=tree.createElement('p'),span=tree.createElement('span');p.style.cssText=(el as HTMLElement).style.cssText;span.style.fontSize=[24,20,17,15,13,12][Number(el.tagName[1])-1]+'pt';span.style.fontWeight='700';span.innerHTML=el.innerHTML;p.append(span);el.replaceWith(p)});
+
  tree.querySelectorAll('em,i,strong,b').forEach(el=>{const span=tree.createElement('span');span.style.cssText=(el as HTMLElement).style.cssText;if(['EM','I'].includes(el.tagName)){span.style.fontStyle='italic';span.style.fontWeight='400'}else span.style.fontWeight='700';span.innerHTML=el.innerHTML;el.replaceWith(span)});
+ return tree.body.innerHTML;
+}
+
+// Univer exports named headings as paragraphs with an ARIA role. Keep them
+// semantic for HTML preview, reinsertion, Word export and directory generation.
+export function semanticUniverHeadings(html:string){
+ const tree=new DOMParser().parseFromString(html,'text/html');
+ for(const paragraph of tree.querySelectorAll<HTMLElement>('p[role="heading"][aria-level]')){
+  const level=paragraph.getAttribute('aria-level');
+  if(!level||!/^[1-6]$/.test(level))continue;
+  const heading=tree.createElement('h'+level);
+  heading.style.cssText=paragraph.style.cssText;
+  heading.append(...Array.from(paragraph.childNodes));
+  paragraph.replaceWith(heading);
+ }
+ for(const link of tree.querySelectorAll<HTMLAnchorElement>('a[href*="#studio-index:"],a[href*="#studio-index-block:"],a[href*="#studio-caption:"]')){
+  link.style.textDecoration='none';
+  link.style.color='inherit';
+ }
  return tree.body.innerHTML;
 }
 
@@ -40,4 +60,15 @@ export function exportUniverImages(doc:any,convert:(value:any)=>string){
  if(cursor<copy.body.dataStream.length-2)segments.push({from:cursor,to:copy.body.dataStream.length-2});
  let html:string;if(tables.length){const model=new DocumentDataModel(copy);try{html=segments.map(({from,to})=>{const body=model.sliceBody(from,to);return body?convert({...copy,body}):''}).join('')}finally{model.dispose()}}else html=convert(copy);
  for(const image of images){if(!html.includes(image.token))throw Error('Image anchor could not be exported');html=html.replace(image.token,image.html)}return html;
+}
+
+
+// Keep the directory navigation ranges while rendering them as ordinary text.
+export function styleUniverIndexRanges(body:IDocumentBody|undefined){
+ for(const range of body?.customRanges||[]){
+  const url=String(range.properties?.url||'');
+  if(url.includes('#studio-caption:')||url.includes('#studio-index:')||url.includes('#studio-index-block:')){
+   range.properties={...range.properties,textStyleMode:'text'};
+  }
+ }
 }

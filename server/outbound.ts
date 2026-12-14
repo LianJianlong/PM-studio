@@ -41,20 +41,26 @@ export async function resolveTarget(host:string,local:boolean,signal?:AbortSigna
  requireThat(addresses.length&&addresses.every(a=>allowedTargetAddress(a.address,local)),400,'目标解析到禁止访问的网络地址');
  return addresses[0];
 }
-async function modelRequest(urlString:string,headers:Record<string,string>,body:unknown,timeout:number,maxBytes=2_000_000,resolver:typeof resolveTarget=resolveTarget){
+async function modelRequest(urlString:string,headers:Record<string,string>,body:unknown,timeout:number,maxBytes=2_000_000,resolver:typeof resolveTarget=resolveTarget,method:'GET'|'POST'='POST'){
  let phase='DNS解析';
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(new Error(`模型调用超时：${phase}（${Math.round(timeout/1000)}秒）。若已建立连接但等待模型响应超时，请检查供应商模型服务或换用其他模型。`)),timeout);const signal=controller.signal;let abort:()=>void=()=>{};
- try{const {host,local,url}=validateEndpoint(urlString,'ai'),address=await Promise.race([resolver(host,local,signal),new Promise<never>((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});})]);signal.throwIfAborted();phase='建立网络连接';
+ try{const {host,local,url}=method==='GET'?{host:'www.bing.com',local:false,url:new URL(urlString)}:validateEndpoint(urlString,'ai'),address=await Promise.race([resolver(host,local,signal),new Promise<never>((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});})]);signal.throwIfAborted();phase='建立网络连接';
  return await new Promise<string>((resolve,reject)=>{
   let finished=false;const done=(error?:Error,value?:string)=>{if(finished)return;finished=true;error?reject(error):resolve(value!);};
-  const req=(url.protocol==='https:'?https:http).request(url,{method:'POST',headers,signal,lookup:((_h:any,options:any,cb:any)=>options.all?cb(null,[address]):cb(null,address.address,address.family)) as any},res=>{
+  const req=(url.protocol==='https:'?https:http).request(url,{method,headers,signal,lookup:((_h:any,options:any,cb:any)=>options.all?cb(null,[address]):cb(null,address.address,address.family)) as any},res=>{
    phase='读取模型响应';
    if(!res.statusCode||res.statusCode<200||res.statusCode>=300){res.destroy();done(new Error(`模型服务返回 HTTP ${res.statusCode}，请检查凭据、模型及协议`));return;}
    if(Number(res.headers['content-length']||0)>maxBytes){res.destroy();done(new Error('模型响应超过字节上限'));return;}
    const chunks:Buffer[]=[];let total=0;res.on('data',(chunk:Buffer)=>{total+=chunk.length;if(total>maxBytes){res.destroy();req.destroy();done(new Error('模型响应超过字节上限'));}else chunks.push(chunk);});res.on('end',()=>done(undefined,Buffer.concat(chunks).toString('utf8')));res.on('error',e=>done(e));
-  });req.once('socket',socket=>{const connected=()=>{phase=url.protocol==='https:'?'TLS握手':'等待模型响应';},secure=()=>{phase='等待模型响应';};if(socket.connecting){socket.once('connect',connected);if(url.protocol==='https:')socket.once('secureConnect',secure);}else phase='等待模型响应';req.once('close',()=>{socket.removeListener('connect',connected);socket.removeListener('secureConnect',secure);});});req.on('finish',()=>{phase='等待模型响应';});req.on('error',()=>done(new Error(signal.aborted?String(signal.reason?.message||'模型调用超时'):'模型连接失败，请检查地址和网络')));req.end(JSON.stringify(body));
+  });req.once('socket',socket=>{const connected=()=>{phase=url.protocol==='https:'?'TLS握手':'等待模型响应';},secure=()=>{phase='等待模型响应';};if(socket.connecting){socket.once('connect',connected);if(url.protocol==='https:')socket.once('secureConnect',secure);}else phase='等待模型响应';req.once('close',()=>{socket.removeListener('connect',connected);socket.removeListener('secureConnect',secure);});});req.on('finish',()=>{phase='等待模型响应';});req.on('error',()=>done(new Error(signal.aborted?String(signal.reason?.message||'模型调用超时'):'模型连接失败，请检查地址和网络')));req.end(method==='POST'?JSON.stringify(body):undefined);
  });
  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
 }
 
 export async function boundedModelRequest(...args:Parameters<typeof modelRequest>){const start=performance.now();try{const result=await modelRequest(...args);recordModel(performance.now()-start);return result}catch(error){recordModel(performance.now()-start,error);throw error}}
+
+export async function fetchBingSearchFeed(query:string,timeout:number){
+ const url=new URL('https://www.bing.com/search');
+ url.search=new URLSearchParams({q:query,format:'rss'}).toString();
+ return modelRequest(url.href,{Accept:'application/rss+xml, application/xml, text/xml'},undefined,timeout,256_000,resolveTarget,'GET');
+}

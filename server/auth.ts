@@ -1,3 +1,4 @@
+import {memberSql} from './rbac.ts';
 import {defaultProjectCalendar} from "../shared/project-calendar.ts";
 import type { Request, Response, NextFunction } from "express";
 import type pg from "pg";
@@ -52,7 +53,7 @@ export async function workspaceOwner(
   return Boolean(
     (
       await c.query(
-        "SELECT 1 WHERE EXISTS(SELECT 1 FROM users WHERE id=$2 AND system_admin AND active) OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND role='owner')",
+        "SELECT 1 FROM users WHERE id=$2 AND active AND (system_admin OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND role='owner'))",
         [workspace, user],
       )
     ).rowCount,
@@ -78,8 +79,7 @@ export async function access(
     "对象已删除，请由管理者在对象管理中恢复",
   );
   // System authority is a protected database role, independent of login name.
-  const administrator = (await c.query("SELECT 1 FROM users WHERE id=$1 AND system_admin AND active", [user])).rowCount;
-  if (administrator || await workspaceOwner(user, p.workspace_id, c))
+  if (await workspaceOwner(user, p.workspace_id, c))
     return {
       ...p,
       role: "owner",
@@ -93,7 +93,7 @@ export async function access(
     };
   const member = (
     await c.query(
-      "SELECT m.*,r.name AS project_role_name,r.grant_config->'department_ids' AS department_ids FROM memberships m LEFT JOIN project_roles r ON r.id=m.project_role_id WHERE m.project_id=$1 AND m.user_id=$2 AND (m.expires_at IS NULL OR m.expires_at>now())",
+      memberSql,
       [project, user],
     )
   ).rows[0];
@@ -113,7 +113,23 @@ export function operationAllowed(a:any,key:string,action:CrudAction){
  const rule=a.crud_permissions?.[key]??(key==='$files'?undefined:a.crud_permissions?.$data);
  return rule?!!rule[action]:true;
 }
-export const canRecordAction=(a:any,t:any,action:CrudAction)=>t.is_agenda?(action==='read'||canWrite(a)):operationAllowed(a,!a.crud_permissions?.[t.id]&&a.crud_permissions?.[`department:${t.department_id}`]?`department:${t.department_id}`:t.id,action);
+export function tableDecision(a:any,t:any){
+ const denied=(reason:string)=>({read:false,create:false,update:false,delete:false,reason});
+ if(!t || t.lifecycle==='deleted'||(a.id&&t.project_id&&t.project_id!==a.id)) return denied('表不存在、已删除或不属于当前项目');
+ const manager=canManage(a);
+ if(!manager&&!t.is_agenda){
+   if(!departmentAllowed(a,t.department_id))return denied('部门不在授权范围');
+   if(a.table_ids?.length&&!a.table_ids.includes(t.id))return denied('不在指定数据表范围');
+ }
+ const dept='department:'+t.department_id;
+ const key=a.crud_permissions?.[t.id]?t.id:a.crud_permissions?.[dept]?dept:'$data';
+ const source=manager?'管理角色':t.is_agenda?'个人日历按事项所属用户隔离':key===t.id?'表单独授权':key===dept?'继承部门授权':'继承项目默认操作';
+ if(!t.is_agenda&&!operationAllowed(a,key,'read'))return denied(source+' · 未授予读取');
+ const active=[a.workspace_lifecycle,a.lifecycle,t.lifecycle].every(v=>v==null||v==='active');
+ const write=(action:CrudAction)=>active&&(t.is_agenda?canWrite(a):operationAllowed(a,key,action));
+ return {read:true,create:write('create'),update:write('update'),delete:write('delete'),reason:source+(active?'':' · 空间、项目或表非活动，只读')};
+}
+export const canRecordAction=(a:any,t:any,action:CrudAction)=>tableDecision(a,t)[action];
 export function departmentScope(a:any):string[]{
   return Array.isArray(a.department_ids)?a.department_ids:a.department_id?[a.department_id]:[];
 }
@@ -122,12 +138,7 @@ export function departmentAllowed(a:any,departmentId:string){
   return canManage(a)||!scope.length||scope.includes(departmentId);
 }
 export function tableAllowed(a: any, t: any) {
-  return (
-    t.lifecycle !== "deleted" &&
-    (t.is_agenda || canManage(a) ||
-      (canRecordAction(a,t,"read") && departmentAllowed(a,t.department_id) &&
-        (!a.table_ids.length || a.table_ids.includes(t.id))))
-  );
+  return tableDecision(a,t).read;
 }
 export async function tableAccess(
   user: string,

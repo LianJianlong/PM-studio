@@ -3075,7 +3075,7 @@
   "申请附件": "Application attachments",
   "可选，单个文件须小于5MB；提交时上传至当前项目文件，取消申请不会上传。": "Optional. Each file must be smaller than 5MB. Files are uploaded to the current project on submission, not on cancel.",
   "每次申请最多10个附件": "Up to 10 attachments per application",
-  "当前申请类型或所选数据表没有可用的已发布流程，请在用户与权限的审批流程中发布并设置适用范围；也可选择单人审批。": "No published workflow matches this application type or table. Publish one and set its scope in Users & Permissions, or choose a single approver.",
+  "当前申请类型或所选数据表没有可用的已发布流程，请在对象管理的审批流程中发布并设置适用范围；也可选择单人审批。": "No published workflow matches this application type or table. Publish one and set its scope in Object Manager, or choose a single approver.",
   "暂无匹配的已发布流程（单人审批）": "No matching published workflow (single approver)",
   "新建审批流程": "New approval workflow",
   "编辑审批流程": "Edit approval workflow",

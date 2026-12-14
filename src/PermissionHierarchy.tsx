@@ -61,7 +61,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
     disabled: boolean;
     onChange: (patch: any) => void;
 }) {
-    const { context, workspace } = useApp(), [collapsed, setCollapsed] = useState<string[]>([]), [showEmpty, setShowEmpty] = useState(false);
+    const { context, workspace } = useApp(), [collapsed, setCollapsed] = useState<string[]>(()=>focus?.kind==="table"?["$files"]:["$files",...tables.map(t=>t.id)]), [showEmpty, setShowEmpty] = useState(false);
     const tree = useApi(focus?null:`/projects/${project.id}/permission-tree`);
     const departments:string[]=grant?.department_ids??(grant?.department_id?[grant.department_id]:[]);
     const departmentInScope=(id:string)=>!departments.length||departments.includes(id);
@@ -71,10 +71,10 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
         const departmentId = scope.startsWith("department:")
             ? scope.slice(11)
             : null;
-        const outside = !disabled &&
+        const outside = !["owner","manager"].includes(grant?.role) &&
             ((!!t &&
                 (!departmentInScope(t.department_id) ||
-                    (grant?.table_ids.length && !grant.table_ids.includes(t.id)))) ||
+                    (grant?.table_ids?.length && !grant.table_ids.includes(t.id)))) ||
                 (departmentId && !departmentInScope(departmentId)));
         const inherited = t && !grant?.crud_permissions?.[scope]
             ? grant?.crud_permissions?.[`department:${t.department_id}`]
@@ -118,10 +118,10 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
       </tr>);
     }
     function tableReadable(t: any) {
-        if (disabled && ["manager", "owner"].includes(grant?.role))
+        if (["manager", "owner"].includes(grant?.role))
             return true;
         const scoped = departmentInScope(t.department_id) &&
-            (!grant?.table_ids.length || grant.table_ids.includes(t.id));
+            (!grant?.table_ids?.length || grant.table_ids.includes(t.id));
         return (scoped &&
             !!(grant?.crud_permissions?.[t.id] ??
                 grant?.crud_permissions?.[`department:${t.department_id}`] ??
@@ -193,7 +193,7 @@ export default function PermissionHierarchy({ project, tables, user, grant, disa
                                     </td>
                                     <td className="crud-cell">
                                       <input type="checkbox" aria-label={__uiFormat("{0} {1} {2} 查", [user.username, t.name, f.name])} checked={tableReadable(t) &&
-                                    !grant?.hidden_columns.includes(f.id) && !grant?.hidden_columns.includes(`${t.id}:${f.id}`)} disabled={disabled || !tableReadable(t) || grant?.hidden_columns.includes(f.id)} onChange={(e) => onChange({
+                                    !grant?.hidden_columns?.includes(f.id) && !grant?.hidden_columns?.includes(`${t.id}:${f.id}`)} disabled={disabled || !tableReadable(t) || grant?.hidden_columns?.includes(f.id)} onChange={(e) => onChange({
                                     hidden_columns: e.target.checked
                                         ? grant.hidden_columns.filter((id: string) => id !== `${t.id}:${f.id}`)
                                         : [...grant.hidden_columns, `${t.id}:${f.id}`],

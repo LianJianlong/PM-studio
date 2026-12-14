@@ -98,7 +98,11 @@ app.use('/api',runtimeMetrics);
 app.use('/api',requestBudget(50,50,true));
 const normalJson=express.json({limit:'2mb'}),uploadJson=express.json({limit:'7mb'}),uploadBudget=requestBudget(8,2);
 app.use(async(req,res,next)=>{
- const upload=req.method==='POST'&&/^\/api\/(?:projects\/[a-f0-9-]{36}\/files|files\/[a-f0-9-]{36}\/versions)$/.test(req.path);
+ if(req.method==='POST'&&/^\/api\/projects\/[a-f0-9-]{36}\/toolbox-documents\/(print\/preview|export\/word|output)$/.test(req.path)){
+  await authenticate(req,res,()=>uploadBudget(req,res,()=>express.json({limit:'500mb',inflate:false})(req,res,next)));
+  return;
+ }
+ const upload=req.method==='POST'&&/^\/api\/(?:projects\/[a-f0-9-]{36}\/files|files\/[a-f0-9-]{36}\/versions|projects\/[a-f0-9-]{36}\/toolbox-documents\/import)$/.test(req.path);
  if(upload||(['POST','PUT'].includes(req.method)&&/^\/api\/projects\/[a-f0-9-]{36}\/drawing-boards(?:\/[a-f0-9-]{36})?$/.test(req.path)))await authenticate(req,res,()=>uploadBudget(req,res,()=>uploadJson(req,res,next)));
  else normalJson(req,res,next);
 });
@@ -119,7 +123,8 @@ app.use("/api", (req, _res, next) => {
       const expected=process.env.RELEASE_MODE==='true'&&!localUi(req)?new URL(process.env.PUBLIC_ORIGIN!).host:req.headers.host;
       if (host !== expected) throw new HttpError(403, "请求来源不匹配");
     }
-    if (!req.is("application/json")) throw new HttpError(415, "请使用JSON请求");
+    const binaryDocument=req.method==='POST'&&/^\/projects\/[a-f0-9-]{36}\/toolbox-documents\/import$/.test(req.path)&&req.is('application/octet-stream');
+    if (!binaryDocument&&!req.is("application/json")) throw new HttpError(415, "请使用JSON请求");
   }
   next();
 });

@@ -1,3 +1,7 @@
+import StartupDefaults from './StartupDefaults';
+import ReleaseReadiness from './ReleaseReadiness';
+import WorkflowSettings from './WorkflowSettings';
+import { Workflow, House, ClipboardCheck } from 'lucide-react';
 import SearchableSelect from './SearchableSelect';
 import BusinessActionManager from './BusinessActionManager';
 import BusinessOntologyManager from './BusinessOntologyManager';
@@ -27,6 +31,8 @@ const states: Record<string, string> = {
     deleted: "已删除",
 };
 export default function ObjectManager() {
+    const [view,setView]=useState("objects");
+    const {canLeave}=useApp();
     const [hierarchyCollapsed, toggleHierarchy] = usePanelCollapsed("object-hierarchy");
     const [connectionView,setConnectionView]=useState(false),[connectionKind,setConnectionKind]=useState<'storage'|'query'>('storage');
     const [actionView,setActionView]=useState(false);
@@ -93,13 +99,31 @@ export default function ObjectManager() {
             setTable("");setColumnId("");setDesign(false);setLevel("table");
         }
     }
+    const workflowContext=useApi<any>(view==="workflows"&&project?`/projects/${project.id}/context`:null,tick);
+    const tabs=<nav className="local-tabs" aria-label="对象管理">
+      <button className={view==="objects"?"active":""} onClick={async()=>{if(await canLeave())setView("objects")}}><Layers size={15}/>{__ui("对象层级")}</button>
+      {(project||appContext?.permission?.manage||appWorkspace?.role==="owner"||boot.user.system_admin)&&<button className={view==="workflows"?"active":""} onClick={async()=>{if(await canLeave())setView("workflows")}}><Workflow size={15}/>{__ui("审批流程")}</button>}
+      {boot.user.system_admin&&<>
+        <button className={view==="startup"?"active":""} onClick={async()=>{if(await canLeave())setView("startup")}}><House size={15}/>{__ui("默认入口")}</button>
+        <button className={view==="release"?"active":""} onClick={async()=>{if(await canLeave())setView("release")}}><ClipboardCheck size={15}/>{__ui("发布检查")}</button>
+      </>}
+    </nav>;
+    if(view!=="objects")return <div className="page">
+      <PageTitle icon={Layers} title={__ui("对象管理")} subtitle={view==="workflows"?(project?.name||"请在对象层级选择项目"):"系统设置"}/>
+      {tabs}
+      <section className="panel">
+        {view==="workflows"?(projects.loading&&!project?<Loading/>:!project?<Empty text="请先在对象层级选择要管理的项目"/>:workflowContext.error?<ErrorBox message={workflowContext.error}/>:!workflowContext.data?<Loading/>:workflowContext.data.permission?.manage?
+          <WorkflowSettings key={project.id} project={project} context={workflowContext.data} reload={reload} notify={notify}/>:<Empty text="当前账号无权管理此项目的流程"/>)
+          :boot.user.system_admin&&(view==="startup"?<StartupDefaults/>:<ReleaseReadiness/>)}
+      </section>
+    </div>;
     if(actionView&&(projectId||appProject?.id))return <BusinessActionManager project={projectId||appProject.id} onClose={()=>setActionView(false)}/>;
     if(ontologyView&&(projectId||appProject?.id))return <BusinessOntologyManager project={projectId||appProject.id} onClose={()=>setOntologyView(false)}/>;
     if(connectionView)return <div className="page"><PageTitle icon={Layers} title={__ui('\u5bf9\u8c61\u7ba1\u7406')+' / '+__ui('\u6570\u636e\u5e93\u8fde\u63a5')}><button onClick={()=>setConnectionView(false)}>{__ui('\u8fd4\u56de\u5bf9\u8c61\u5c42\u7ea7')}</button></PageTitle><div className="data-toolbar"><button className={connectionKind==='storage'?'active':''} onClick={()=>setConnectionKind('storage')}>{__ui('\u4e1a\u52a1\u5b58\u50a8')}</button><button className={connectionKind==='query'?'active':''} onClick={()=>setConnectionKind('query')}>{__ui('\u5916\u90e8\u53ea\u8bfb\u67e5\u8be2')}</button>{connectionKind==='query'&&<SearchableSelect aria-label={__ui('\u8fde\u63a5\u6240\u5c5e\u5de5\u4f5c\u7a7a\u95f4')} value={workspaceId} onChange={e=>setWorkspaceId(e.target.value)}>{spaces.data?.filter(w=>w.lifecycle!=='deleted').map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</SearchableSelect>}</div>{connectionKind==='storage'?<StorageTargets/>:workspace?<Connections key={workspace.id} workspaceOverride={{...workspace,role:workspace.workspace_role}}/>:<Empty text={__ui('\u8bf7\u5148\u9009\u62e9\u5de5\u4f5c\u7a7a\u95f4')}/>}</div>;
     if (recycle)
         return <RecycleBin onClose={() => setRecycle(false)}/>;
     return (<div className="page">
-      <PageTitle icon={Layers} title={__ui("对象管理")} subtitle={__ui("空间、项目、表、列、行的状态与属性统一管理")}>
+      <PageTitle icon={Layers} title={__ui("对象管理")} subtitle={__ui("管理空间、项目、数据表和审批流程")}>
         <button disabled={!projectId&&!appProject?.id} onClick={()=>setActionView(true)}>{__ui('业务动作管理')}</button>
         <button disabled={!projectId&&!appProject?.id} onClick={()=>setOntologyView(true)}>{__ui('业务对象与关系')}</button>
         <button onClick={()=>setConnectionView(true)}>{__ui('\u6570\u636e\u5e93\u8fde\u63a5')}</button>
@@ -114,6 +138,7 @@ export default function ObjectManager() {
           <Plus size={16}/>{__ui("新增")}{__ui(labels[level])}
         </button>
       </PageTitle>
+      {tabs}
       <section className="panel">
         <div className="section-heading">
           <h3>{__ui("对象层级")}</h3>

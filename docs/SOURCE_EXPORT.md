@@ -1,6 +1,6 @@
 # Clean public source / 干净公开源码
 
-Updated 2026-12-05, V0.62.38. Independent public checkout; no original database records are exported.
+Updated 2026-12-14, V1.0.26. Independent public checkout; no original database records are exported.
 
 ## Included
 

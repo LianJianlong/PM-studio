@@ -1,3 +1,5 @@
+import PermissionMatrix from './PermissionMatrix';
+import {Users,KeyRound} from 'lucide-react';
 import PermissionHierarchy from './PermissionHierarchy';
 import { translateUiValue as __ui } from "./i18n";
 import { useState } from 'react';
@@ -5,22 +7,52 @@ import { api, useApi, useApp, PageTitle, Modal, Form, Field, ErrorBox, Loading, 
 import { ShieldCheck, Plus } from 'lucide-react';
 const defaults = () => ({ role: 'viewer', department_id: null, table_ids: [], hidden_columns: [], row_scope: 'all', can_export: false, crud_permissions: {} });
 export default function ProjectRoles({focus}:{focus?:{kind:"department"|"table";id:string}}={}) {
-    const { project, tick, reload, notify } = useApp();
+    const { project, tick, reload, notify,canLeave } = useApp();
     const { data, error } = useApi<any[]>(project ? `/projects/${project.id}/roles` : null, tick);
     const [editing, setEditing] = useState<any>(null), [remove, setRemove] = useState<any>(null);
+    const [query,setQuery]=useState(""),[target,setTarget]=useState("");
+    const members=useApi<any[]>(project?`/projects/${project.id}/members`:null,tick);
+    const tables=useApi<any[]>(target&&project?`/projects/${project.id}/tables`:null,tick);
     if (!project)
         return <p>{__ui("请先选择项目")}</p>;
     if (error)
         return <ErrorBox message={__ui(error)}/>;
     if (!data)
         return <Loading />;
+    const list=[
+      ...["viewer","editor","reviewer","manager"].map((id,i)=>({id,name:__ui(roles[id]),description:["查看授权数据","录入和维护业务数据","审核并确认数据","管理整个项目"][i],builtin:true})),
+      ...data
+    ];
+    const people=(id:string)=>members.data?.filter(m=>(m.project_role_id||m.role)===id)||[];
+    const filtered=list.filter(r=>[r.name,r.description,...people(r.id).map(m=>m.name+" "+m.username)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    const selected=list.find(r=>r.id===target);
     return <>
- <PageTitle icon={ShieldCheck} title={__ui("项目角色管理")} subtitle={__ui("角色定义独立于用户账号；在用户管理中将角色分配给用户。")}><button className="primary" onClick={() => setEditing({ name: '', description: '', grant_config: defaults() })}><Plus size={16}/>{__ui("创建项目角色")}</button></PageTitle>
- <p className="help">{__ui("内置角色提供基础能力，自定义角色可组合操作权限和数据范围。修改角色会同步到已分配用户；不会修改用户账号和空间身份。")}</p>
- <div className="grid-scroll"><table className="data-grid"><thead><tr>{__ui(['角色名称', '类型', '基础能力', '说明', '已分配用户', '操作'].map(v => <th key={v}>{__ui(v)}</th>))}</tr></thead><tbody>
- {__ui(['viewer', 'editor', 'reviewer', 'manager'].map(v => <tr key={v}><td>{__ui(roles[v])}</td><td>{__ui("内置角色")}</td><td>{__ui(roles[v])}</td><td>{__ui(v === 'manager' ? '管理整个项目' : v === 'editor' ? '录入和编辑数据' : v === 'reviewer' ? '审核提交的数据' : '查看已授权数据')}</td><td>—</td><td>{__ui("系统内置")}</td></tr>))}
- {__ui(data.map(r => <tr key={r.id}><td>{r.name}</td><td>{__ui("自定义角色")}</td><td>{__ui(roles[r.grant_config.role])}</td><td>{r.description || '—'}</td><td>{__ui(r.assigned_count)}</td><td><button onClick={() => setEditing(r)}>{__ui("编辑")}</button> <button disabled={r.assigned_count > 0} title={__ui(r.assigned_count ? '请先解除用户分配' : '删除角色')} onClick={() => setRemove(r)}>{__ui("删除")}</button></td></tr>))}
- </tbody></table></div>
+    <div className="access-tools">
+      <input aria-label="搜索角色或用户" placeholder="搜索角色、说明或用户" value={query} onChange={e=>setQuery(e.target.value)}/>
+      <button className="primary" onClick={()=>setEditing({name:"",description:"",grant_config:defaults()})}><Plus size={16}/>创建项目角色</button>
+      <small>内置角色可直接分配。编辑自定义角色会同步影响该角色下的所有用户。</small>
+    </div>
+    {members.error&&<ErrorBox message={members.error}/>}
+    <div className="grid-scroll"><table className="data-grid role-list"><thead><tr>
+    <th>角色</th><th>已分配用户</th><th>角色说明</th><th>操作</th>
+    </tr></thead><tbody>
+    {filtered.map(r=>{
+      const assigned=people(r.id);
+      return <tr key={r.id}>
+        <td><div className="role-label"><KeyRound size={17}/><span><strong>{r.name}</strong><small>{r.builtin?"内置":"自定义 · "+__ui(roles[r.grant_config.role])}</small></span></div></td>
+        <td>{!members.data?(members.error?"读取失败":"加载中"):!assigned.length?"尚未分配":<div className="role-people">
+        {assigned.slice(0,3).map(m=><span key={m.user_id} title={m.username}>{m.name}{m.expires_at&&Date.parse(m.expires_at)<=Date.now()?" · 已到期":""}</span>)}
+        <button className="text-button" onClick={()=>setTarget(r.id)}>共 {assigned.length} 人 ›</button></div>}</td>
+        <td>{r.description||"—"}</td>
+        <td><button onClick={()=>setTarget(r.id)}><Users size={14}/>分配用户</button>
+        {!r.builtin&&<> <button onClick={()=>setEditing(r)}>编辑角色</button> <button disabled={r.assigned_count>0} title={r.assigned_count?"先解除用户分配":"删除角色"} onClick={()=>setRemove(r)}>删除</button></>}</td>
+      </tr>
+    })}
+    </tbody></table></div>
+    {!filtered.length&&<p>没有匹配的角色或用户</p>}
+    {selected&&<Modal wide title={"分配用户 · "+selected.name} onClose={async()=>{if(await canLeave())setTarget("")}}>
+      {tables.error?<ErrorBox message={tables.error}/>:!tables.data?<Loading/>:<PermissionMatrix key={project.id+target} project={project} tables={tables.data} targetRole={selected} focus={focus}/>}
+    </Modal>}
  {__ui(editing && <RoleEditor focus={focus} key={editing.id || 'new'} value={editing} onClose={() => setEditing(null)} onSave={async (body) => { await api(`/projects/${project.id}/roles${editing.id ? '/' + editing.id : ''}`, editing.id ? 'PUT' : 'POST', { ...body, expected_revision: editing.revision }); setEditing(null); reload(); notify('项目角色已保存'); }}/>)}
  {__ui(remove && <Confirm title={__ui("删除项目角色")} detail={remove.name} onClose={() => setRemove(null)} onConfirm={async () => { await api(`/projects/${project.id}/roles/${remove.id}`, 'DELETE', { expected_revision: remove.revision }); setRemove(null); reload(); notify('项目角色已删除'); }}/>)}
  </>;
@@ -41,6 +73,7 @@ function RoleEditor({ value, onClose, onSave, focus }: {
       setG((previous:any)=>({...previous,department_ids:next,department_id:next.length===1?next[0]:null}));
     }
     return <Modal wide title={__ui(value.id ? '编辑项目角色' : '创建项目角色')} onClose={onClose}><Form onClose={onClose} onSubmit={async () => onSave({ name: roleName, description, grant: g })}>
+ {value.assigned_count>0 && <p className="note">保存后，{value.assigned_count} 位已分配用户的权限将同步更新。</p>}
  <Field label={__ui("角色名称")}><input name="role_name" required maxLength={120} value={roleName} onChange={e => setRoleName(e.target.value)}/></Field>
  <Field label={__ui("说明")}><textarea name="description" maxLength={1000} value={description} onChange={e => setDescription(e.target.value)}/></Field>
  <Field label={__ui("基础能力")}><select name="base_role" value={g.role} onChange={e => setG({ ...g, role: e.target.value })}>{__ui(['viewer', 'editor', 'reviewer', 'manager'].map(v => <option key={v} value={v}>{__ui(roles[v])}</option>))}</select></Field>

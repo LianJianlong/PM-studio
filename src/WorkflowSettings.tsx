@@ -9,12 +9,13 @@ const kinds: Record<string, string> = {
     resource: "资源费用变更",
     access: "权限申请",
 };
-export default function WorkflowSettings({ project, reload, notify, }: {
+export default function WorkflowSettings({ project, reload, notify, context, }: {
+    context: any;
     project: any;
     reload: () => void;
     notify: (s: string) => void;
 }) {
-    const { tick, context } = useApp();
+    const { tick } = useApp();
     // Context already excludes inactive accounts and expired project grants.
     const users: any[] = context.users || [];
     const canManageAccess = context.permission.role === "owner";

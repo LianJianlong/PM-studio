@@ -378,7 +378,7 @@ export function ApproveDialog({ kind, title, recordId, tableId, onClose, payload
             <Field label={__ui("申请名称")}>
               <input name="title" defaultValue={title} required maxLength={120}/>
             </Field>
-            {!workflow&&<Field label={__ui('审批流程')} hint={__ui('当前申请类型或所选数据表没有可用的已发布流程，请在用户与权限的审批流程中发布并设置适用范围；也可选择单人审批。')}><select aria-label={__ui('审批流程')} value="" disabled><option value="">{__ui('暂无匹配的已发布流程（单人审批）')}</option></select></Field>}
+            {!workflow&&<Field label={__ui('审批流程')} hint={__ui('当前申请类型或所选数据表没有可用的已发布流程，请在对象管理的审批流程中发布并设置适用范围；也可选择单人审批。')}><select aria-label={__ui('审批流程')} value="" disabled><option value="">{__ui('暂无匹配的已发布流程（单人审批）')}</option></select></Field>}
             {attachments.field}
             {__ui(workflow ? (<Field label={__ui("审批流程")} hint={__ui("该业务已启用统一流程，最后一个节点批准后生效。申请人不能出现在任一审批节点。")}>
                 <div className="note"><select aria-label={__ui("审批流程")} required value={workflow.id} onChange={e=>setWorkflowId(e.target.value)}>{applicable.map(w=><option key={w.id} value={w.id}>{w.name} · v{w.version}</option>)}</select>

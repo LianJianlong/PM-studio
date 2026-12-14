@@ -1,5 +1,12 @@
 # Release history
 
+## 1.0.26 · 2026-12-14
+
+- Manage approval workflows, startup defaults and release checks in Object Manager.
+- Assign project roles from either users or roles and inspect effective permissions.
+- Update document import, navigation, indexes, server output and the responsive dashboard.
+- 审批流程、默认入口、发布检查迁入对象管理。支持按用户或角色分配权限，改进文档与总览界面。
+
 ## 1.0.5 · 2026-12-10
 
 - Added touch pagination, cross-device column layouts, and clearer draft visibility.

@@ -25,12 +25,12 @@ export default function AccountRow({ user, workspaceId, currentUserId, onSaved, 
       <td data-label={__ui("姓名")}>
         {__ui(draft ? (<input aria-label={__uiFormat("{0} 姓名", [user.username])} maxLength={120} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}/>) : (<div className="user-cell">
             <span className="mini-avatar">{user.name[0]}</span>
-            <strong>{user.name}</strong>
+            <span><strong>{user.name}</strong><small>{user.username}</small></span>
           </div>))}
       </td>
-      <td data-label={__ui("账号")}>{user.username}</td>
+      <td data-label={__ui("项目角色")}>{editable && onGrant && !draft ? <button className="text-button" aria-label={__ui("分配项目角色")} onClick={onGrant}>{projectRole} ▾</button> : projectRole}</td>
       <td data-label={__ui("空间身份")}>{__ui(user.role === "owner" ? "空间所有者" : "空间成员")}</td>
-      <td data-label={__ui("项目角色")}>{projectRole}</td>
+
       <td data-label={__ui("状态")}>
         {__ui(draft ? (<select aria-label={__uiFormat("{0} 账号状态", [user.username])} value={draft.active ? "active" : "disabled"} onChange={(e) => setDraft({ ...draft, active: e.target.value === "active" })}>
             <option value="active">{__ui("正常")}</option>
@@ -61,7 +61,7 @@ export default function AccountRow({ user, workspaceId, currentUserId, onSaved, 
                     setError("");
                 }}>{__ui("编辑")}</button>
                 <button aria-label={__uiFormat("重置密码 {0}", [user.name])} onClick={onReset}>{__ui("重置密码")}</button>
-                {__ui(onGrant && <button onClick={onGrant}>{__ui("分配项目角色")}</button>)}
+
               </>))}
           </div>))}
         {__ui(error && <ErrorBox message={__ui(error)}/>)}

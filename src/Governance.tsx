@@ -1,13 +1,11 @@
+import './access-flow.css';
 import {durationText,durationSummary} from '../shared/duration-summary';
-import StartupDefaults from './StartupDefaults';
 import { translateUiValue as __ui } from "./i18n";
 import ProjectRoles from "./ProjectRoles";
 import Submission from "./Submission";
-import ReleaseReadiness from './ReleaseReadiness';
 import { RecordEvidence } from "./RecordLinks";
 import PermissionExplanation from "./PermissionExplanation";
 import { useState, useEffect } from "react";
-import WorkflowSettings from "./WorkflowSettings";
 import PermissionMatrix from "./PermissionMatrix";
 import AccountRow from "./AccountRow";
 import { displayValue } from "../shared/fields";
@@ -22,10 +20,10 @@ export default function Governance({ section }: {
 }
 function Settings() {
     const { workspace, project, context, boot, tick, reload, notify, canLeave } = useApp(), [savedTab, setTab] = useRememberedState(`settings-tab:${boot.user.id}:${workspace?.id}`,"users"), [modal, setModal] = useState(""), [selected, setSelected] = useState<any>(null), [matrixUser, setMatrixUser] = useState(""), [userSearch, setUserSearch] = useState("");
-    const tab=!boot.user.system_admin&&["startup","release"].includes(savedTab)?"users":savedTab;
+    const tab=["roles","permissions"].includes(savedTab)?savedTab:"users";
     const owner = workspace?.role === "owner";
     const { data: projectRoles } = useApi<any[]>(project && owner ? `/projects/${project.id}/roles` : null, tick);
-    const { data: users, error } = useApi<any[]>(owner ? `/workspaces/${workspace.id}/users` : null, tick), { data: members } = useApi<any[]>(project && owner ? `/projects/${project.id}/members` : null, tick), { data: tables } = useApi<any[]>(project && owner ? `/projects/${project.id}/tables` : null, tick);
+    const { data: users, error } = useApi<any[]>(owner ? `/workspaces/${workspace.id}/users` : null, tick), { data: members } = useApi<any[]>(project && owner ? `/projects/${project.id}/members` : null, tick), { data: tables, error: tablesError } = useApi<any[]>(project && owner ? `/projects/${project.id}/tables` : null, tick);
     if (!owner)
         return (<>
         <PageTitle icon={ShieldCheck} title={__ui("我的权限")} subtitle={__ui("权限由工作空间所有者配置，或通过申请获得")}/>
@@ -46,36 +44,26 @@ function Settings() {
             </dd>
           </dl>
         </section>
-        {__ui(project && context.permission.manage && (<section className="panel">
-            <h2>{__ui("项目审批流程")}</h2>
-            <p className="help">{__ui("项目经理可配置数据审核、阶段变更和计划基线流程。权限申请流程由工作空间所有者管理。")}</p>
-            <WorkflowSettings project={project} reload={reload} notify={notify}/>
-          </section>))}
       </>);
     return (<>
-      <PageTitle icon={ShieldCheck} title={__ui("用户与权限")} subtitle={__ui("用户账号与项目角色独立管理，在用户管理中分配项目角色")}>
-        <button className="primary" onClick={() => setModal("user")}>
-          <Plus size={16}/>{__ui("创建用户")}</button>
+      <PageTitle icon={ShieldCheck} title={__ui("用户与权限")} subtitle={__ui("账号属于工作空间，每个项目可单独分配角色")}>
+        {tab==="users" && <button className="primary" onClick={() => setModal("user")}>
+          <Plus size={16}/>{__ui("创建用户")}</button>}
       </PageTitle>
-      {__ui(project && <PermissionExplanation />)}
-      <div className="local-tabs">
-        {__ui([
-            ["users", "用户管理"],
-            ["roles", "项目角色管理"],
-            ["workflows", "审批流程"],
-            ...(boot.user.system_admin ? [['startup', '默认入口'],['release', '发布检查']] : []),
-        ].map(([id, label]) => (<button key={id} className={tab === id ? "active" : ""} onClick={async () => {
-                if (id === tab || !(await canLeave()))
-                    return;
-                setMatrixUser("");
-                setTab(id);
-            }}>
-            {__ui(label)}
-          </button>)))}
-      </div>
+      <nav className="access-flow" aria-label="用户与权限">
+        {([
+          ["users","用户管理","选用户，分配项目角色",Users],
+          ["roles","项目角色管理","选角色，查看或添加用户",ShieldCheck],
+          ["permissions","权限管理","核对权限，批量调整",ClipboardCheck]
+        ] as const).map(([id,title,help,Icon])=><button key={id} aria-label={__ui(title)} aria-pressed={tab===id} onClick={async()=>{if(tab!==id&&await canLeave()){setMatrixUser("");setTab(id)}}}>
+          <Icon size={22}/><span><strong>{__ui(title)}</strong><small>{__ui(help)}</small></span>
+        </button>)}
+      </nav>
+      <p className="help">{project?.name||"请选择项目"}</p>
+      {project && tab==="permissions" && <PermissionExplanation />}
       {__ui(error && <ErrorBox message={__ui(error)}/>)}
       <section className="panel">
-        {__ui(tab === 'startup' ? <StartupDefaults/> : tab === 'release' ? <ReleaseReadiness /> : tab === "workflows" ? (<WorkflowSettings project={project} reload={reload} notify={notify}/>) : tab === "roles" ? (<ProjectRoles />) : !users ? (<Loading />) : (<div className="account-list">
+        {__ui(tab === "permissions" ? (!project ? <p>请先选择项目</p> : tablesError ? <ErrorBox message={tablesError}/> : !tables ? <Loading/> : <PermissionMatrix key={project.id} project={project} tables={tables}/>) : tab === "roles" ? (<ProjectRoles />) : !users ? (<Loading />) : (<div className="account-list">
             <SearchBox value={userSearch} onChange={async (value) => {
                 if (await canLeave())
                     setUserSearch(value);
@@ -86,16 +74,15 @@ function Settings() {
               <thead>
                 <tr>
                   <th>{__ui("用户")}</th>
-                  <th>{__ui("账号")}</th>
-                  <th>{__ui("空间身份")}</th>
                   <th>{__ui("项目角色")}</th>
+                  <th>{__ui("空间身份")}</th>
                   <th>{__ui("状态")}</th>
                   <th>{__ui("创建时间")}</th>
                   <th>{__ui("操作")}</th>
                 </tr>
               </thead>
               <tbody>
-                {__ui(users.filter((user) => `${user.name} ${user.username}`.toLowerCase().includes(userSearch.toLowerCase().trim())).map((u) => (<AccountRow key={u.id} projectRole={u.role === 'owner' ? __ui('空间所有者（继承）') : (() => { const m = members?.find(m => m.user_id === u.id); return m?.project_role_id ? projectRoles?.find(r => r.id === m.project_role_id)?.name || __ui('自定义角色') : m ? __ui(roles[m.role]) : __ui('未授权'); })()} user={u} workspaceId={workspace.id} currentUserId={boot.user.id} onSaved={() => {
+                {__ui(users.filter((user) => `${user.name} ${user.username}`.toLowerCase().includes(userSearch.toLowerCase().trim())).map((u) => (<AccountRow key={u.id} projectRole={u.role === 'owner' ? __ui('空间所有者（继承）') : (() => { const m = members?.find(m => m.user_id === u.id); if(!project)return "请选择项目"; if(!members) return __ui("加载中"); const name=m?.project_role_id ? projectRoles?.find(r => r.id === m.project_role_id)?.name || __ui('自定义角色') : m ? __ui(roles[m.role]) : __ui('未授权'); return m?.expires_at && Date.parse(m.expires_at)<=Date.now()?name+' · 已到期':name; })()} user={u} workspaceId={workspace.id} currentUserId={boot.user.id} onSaved={() => {
                     reload();
                     notify("账号信息已更新");
                 }} onReset={() => {
@@ -112,9 +99,9 @@ function Settings() {
           </div>
           </div>))}
       </section>
-      {__ui(modal === "grant" && project && (<Modal wide title={__ui("分配项目角色")} onClose={() => setModal("")}>
+      {__ui(modal === "grant" && project && (<Modal wide title={__ui("分配项目角色")} onClose={async () => {if(await canLeave()) setModal("")}}>
           <p className="help">{__ui("当前项目：")}{project.name}{__ui("。用户账号独立于项目角色，同一用户可在不同项目中承担不同角色。")}</p>
-          <PermissionMatrix key={project.id + matrixUser} project={project} tables={tables || []} initialUser={matrixUser}/>
+          {tablesError ? <ErrorBox message={tablesError}/> : !tables ? <Loading/> : <PermissionMatrix key={project.id + matrixUser} project={project} tables={tables} initialUser={matrixUser}/>}
         </Modal>))}
       {__ui(modal === "user" && (<Modal title={__ui("创建用户账号")} onClose={() => setModal("")}>
           <Form onClose={() => setModal("")} onSubmit={async (d) => {

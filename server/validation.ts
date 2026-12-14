@@ -108,12 +108,12 @@ export const membership = z.object({
   role: z.enum(["manager", "editor", "reviewer", "viewer"]),
   project_role_id: id.nullable().default(null),
   department_id: id.nullable().default(null),
-  table_ids: z.array(id).max(100).default([]),
+  table_ids: z.array(id).default([]),
   hidden_columns: z.array(z.string().max(100)).default([]),
   row_scope: z.enum(["all", "own"]).default("all"),
   can_export: z.boolean().default(false),
   expires_at: z.string().datetime().nullable().default(null),
-  crud_permissions: z.record(z.string().refine(k=>k==="$data"||k==="$files"||id.safeParse(k).success||k.startsWith("department:")&&id.safeParse(k.slice(11)).success),crud).refine(v=>Object.keys(v).length<=202,"权限范围过多").default({}),
+  crud_permissions: z.record(z.string().refine(k=>k==="$data"||k==="$files"||id.safeParse(k).success||k.startsWith("department:")&&id.safeParse(k.slice(11)).success),crud).default({}),
 });
 export const activity = z.object({
   code: z.string().trim().min(1).max(40),

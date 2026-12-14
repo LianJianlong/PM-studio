@@ -140,7 +140,7 @@ export default function Submission({ onClose, onAccess, }: {
                 </Field>
               </>))}
             {__ui(kind === "baseline" && (<p className="note">{__ui("提交当前计划作为基线候选；最终批准后生效，不覆盖在途申请。")}</p>))}
-            {!flows.loading&&!flow&&<Field label={__ui('审批流程')} hint={__ui('当前申请类型或所选数据表没有可用的已发布流程，请在用户与权限的审批流程中发布并设置适用范围；也可选择单人审批。')}><select aria-label={__ui('审批流程')} value="" disabled><option value="">{__ui('暂无匹配的已发布流程（单人审批）')}</option></select></Field>}
+            {!flows.loading&&!flow&&<Field label={__ui('审批流程')} hint={__ui('当前申请类型或所选数据表没有可用的已发布流程，请在对象管理的审批流程中发布并设置适用范围；也可选择单人审批。')}><select aria-label={__ui('审批流程')} value="" disabled><option value="">{__ui('暂无匹配的已发布流程（单人审批）')}</option></select></Field>}
             {__ui(flows.loading ? (<Loading />) : flow ? (<div><Field label={__ui("审批流程")}><select aria-label={__ui("审批流程")} required value={flow.id} onChange={e=>setWorkflowId(e.target.value)}>{applicable.map(w=><option key={w.id} value={w.id}>{w.name} · v{w.version}</option>)}</select></Field><p className="note">{__ui("使用已发布流程：")}{flow.name} · v{__ui(flow.version)} ·{__ui(" ")}
                 {__ui(flow.steps.length)}{__ui("个节点。申请人不可担任本流程审批人。")}</p></div>) : (<Field label={__ui("审批人")}>
                 <select name="approver" required>

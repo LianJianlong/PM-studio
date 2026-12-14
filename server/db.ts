@@ -103,8 +103,8 @@ export async function createProject(
 }
 export async function initialize() {
   if(process.env.RUN_MIGRATIONS!=='true'){
-    const role=(await pool.query('SELECT current_user AS name,rolsuper,rolcreaterole FROM pg_roles WHERE rolname=current_user')).rows[0];
-    if(role.name!=='studio_app'||role.rolsuper||role.rolcreaterole)throw Error('运行应用只允许使用studio_app非特权账号');
+    const role=(await pool.query('SELECT current_user AS name,rolsuper,rolcreaterole,rolbypassrls,rolcreatedb FROM pg_roles WHERE rolname=current_user')).rows[0];
+    if(role.name!=='studio_app'||role.rolsuper||role.rolcreaterole||role.rolbypassrls||role.rolcreatedb)throw Error('运行应用只允许使用studio_app非特权账号');
     await pool.query('SELECT 1 FROM security_events LIMIT 0');return;
   }
   if (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 12)
