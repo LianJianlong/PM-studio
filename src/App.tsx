@@ -1,3 +1,4 @@
+import Trial from './Trial';
 import ProjectAttention from './ProjectAttention';
 import UserAvatar,{AvatarContent} from './UserAvatar';
 import SearchableSelect from './SearchableSelect';
@@ -207,6 +208,7 @@ export default function App() {
         {__ui(loginError && <div className="login-warning">{__ui(loginError)}</div>)}
         <Login language={preferences.language} onLanguage={language => updatePreferences({ language })} onLogin={() => void refreshBoot()}/>
       </PreferencesContext.Provider>);
+    if(boot.trial)return <Trial data={boot}/>;
     if(boot.user.must_change_password)return <PreferencesContext.Provider value={preferences}><div className="login-layout"><div className="login-form"><h2>{__ui("首次登录必须修改密码")}</h2><p>{__ui("修改前无法访问项目数据，新密码至少12位。")}</p><Form submit="保存新密码并重新登录" onSubmit={async d=>{if(d.get('password')!==d.get('confirm'))throw Error('两次密码不一致');await api('/me/password','POST',{old:d.get('old'),password:d.get('password')});loadedUser.current=null;setBoot(null);}}><Field label={__ui("原密码")}><input name="old" type="password" required autoComplete="current-password"/></Field><Field label={__ui("新密码")}><input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></Field><Field label={__ui("确认新密码")}><input name="confirm" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></Field></Form></div></div></PreferencesContext.Provider>;
     const active = nav.find((n) => n[0] === page) || nav[0];
     return (<AppContext.Provider value={{

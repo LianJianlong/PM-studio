@@ -1,3 +1,4 @@
+import {trialGuard,trialLogin,trialWrite,publicTrial} from './trial.ts';
 import {projectAttention} from './project-attention.ts';
 import {workspaceStorage} from './workspace-storage.ts';
 import {printForms} from './print-forms.ts';
@@ -94,6 +95,7 @@ app.use(
   }),
 );
 app.use(cookieParser());
+app.use("/api",trialGuard);
 app.use('/api',runtimeMetrics);
 app.use('/api',requestBudget(50,50,true));
 const normalJson=express.json({limit:'2mb'}),uploadJson=express.json({limit:'7mb'}),uploadBudget=requestBudget(8,2);
@@ -116,12 +118,18 @@ app.use("/api", (req, _res, next) => {
       throw new HttpError(403, "拒绝跨站请求");
     const origin = req.headers.origin;
     if (origin) {
-      let host = "";
+      const external=process.env.RELEASE_MODE==='true'&&!localUi(req);
+      let valid=false;
       try {
-        host = new URL(origin).host;
+        const source=new URL(origin);
+        if(external){
+          const primary=new URL(process.env.PUBLIC_ORIGIN!).origin;
+          const additional=(process.env.ADDITIONAL_PUBLIC_ORIGINS||"").split(",").map(v=>v.trim()).filter(Boolean);
+          valid=source.protocol==="https:" && origin===source.origin &&
+            (source.origin===primary || (additional.includes(source.origin) && source.host===req.headers.host));
+        }else valid=source.host===req.headers.host;
       } catch {}
-      const expected=process.env.RELEASE_MODE==='true'&&!localUi(req)?new URL(process.env.PUBLIC_ORIGIN!).host:req.headers.host;
-      if (host !== expected) throw new HttpError(403, "请求来源不匹配");
+      if (!valid) throw new HttpError(403, "请求来源不匹配");
     }
     const binaryDocument=req.method==='POST'&&/^\/projects\/[a-f0-9-]{36}\/toolbox-documents\/import$/.test(req.path)&&req.is('application/octet-stream');
     if (!binaryDocument&&!req.is("application/json")) throw new HttpError(415, "请使用JSON请求");
@@ -159,6 +167,7 @@ app.post(
         password: z.string().min(1).max(128),
       })
       .parse(req.body);
+    if(publicTrial(req)&&body.username==="guest")return trialLogin(req,res);
     const user = (
       await pool.query("SELECT * FROM users WHERE username=$1", [body.username])
     ).rows[0];
@@ -184,6 +193,7 @@ app.post(
       .json({ id: user.id, name: user.name });
   },
 );
+app.use("/api",trialWrite);
 app.use("/api", operationRecorder);
 app.use("/api", authenticate);
 app.use('/api',requestBudget(50,8,true));

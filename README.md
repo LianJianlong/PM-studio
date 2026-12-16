@@ -7,10 +7,19 @@
 
 Open-source, self-hosted project management for engineering & construction teams.
 
+### [Try PM Studio · 在线试用](https://macmac-mini.tailfa49cc.ts.net/)
+
+**Guest / 访客账号** `guest` &nbsp; **Password / 密码** `guestJLL`
+
+我的工程工作空间 → 滨海港区建设项目（示例）
+可浏览、筛选材料目录快照，追加试用记录。全部访客累计共享 1 KB（1024 字节，含换行），无法删除。请勿输入个人或机密信息。
+
+Browse and filter the sample port project's materials snapshot. Trial entries are append-only and share a single 1 KB quota across visitors. Please do not enter sensitive information.
+
 [**Product tour · 产品导览**](https://lianjianlong.github.io/PM-studio/) · [**90-second screen tour · 90秒导览**](https://lianjianlong.github.io/PM-studio/images/pm-studio-tour.mp4) · [**Latest release · 最新版本**](https://github.com/LianJianlong/PM-studio/releases/latest) · [**中文介绍**](#简体中文)
 
 [![CI](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml)
-**Apache-2.0 · Chinese / English · V1.0.26 · Early access**
+**Apache-2.0 · Chinese / English · V1.0.27 · Early access**
 
 </div>
 
