@@ -1,5 +1,10 @@
 # Release history
 
+## 1.0.28 · 2026-12-17
+
+- Each guest browser has its own 1 KB of trial storage. Each entry expires after seven days.
+- 访客存储按浏览器隔离，每条记录七天后自动释放容量。
+
 ## 1.0.26 · 2026-12-14
 
 - Manage approval workflows, startup defaults and release checks in Object Manager.

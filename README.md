@@ -12,14 +12,14 @@ Open-source, self-hosted project management for engineering & construction teams
 **Guest / 访客账号** `guest` &nbsp; **Password / 密码** `guestJLL`
 
 我的工程工作空间 → 滨海港区建设项目（示例）
-可浏览、筛选材料目录快照，追加试用记录。全部访客累计共享 1 KB（1024 字节，含换行），无法删除。请勿输入个人或机密信息。
+可浏览、筛选材料目录快照，追加试用记录。每个访客浏览器独享 1 KB（1024 字节），每条记录保存 7 天，期间不可删除。清除 Cookie 后无法找回。请勿输入个人或机密信息。
 
-Browse and filter the sample port project's materials snapshot. Trial entries are append-only and share a single 1 KB quota across visitors. Please do not enter sensitive information.
+Browse and filter the sample port project's materials snapshot. Each browser profile has its own 1 KB of append-only storage. Entries expire individually after 7 days. Clearing cookies loses access. Please do not enter sensitive information.
 
 [**Product tour · 产品导览**](https://lianjianlong.github.io/PM-studio/) · [**90-second screen tour · 90秒导览**](https://lianjianlong.github.io/PM-studio/images/pm-studio-tour.mp4) · [**Latest release · 最新版本**](https://github.com/LianJianlong/PM-studio/releases/latest) · [**中文介绍**](#简体中文)
 
 [![CI](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LianJianlong/PM-studio/actions/workflows/ci.yml)
-**Apache-2.0 · Chinese / English · V1.0.27 · Early access**
+**Apache-2.0 · Chinese / English · V1.0.28 · Early access**
 
 </div>
 
