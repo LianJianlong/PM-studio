@@ -1,6 +1,9 @@
 export class LoeError extends Error{constructor(message:string){super(message);this.name='LoeError'}}
 export const LOE='LOE持续性作业';
+export const WBS_SUMMARY='WBS汇总';
 export const isLoe=(a:any)=>a?.activity_type===LOE;
+export const isWbsSummary=(a:any)=>a?.activity_type===WBS_SUMMARY;
+export const isNonDrivingType=(a:any)=>isLoe(a)||isWbsSummary(a);
 export function loeReferenceField(table:string){return {id:'loe_scope',name:'LOE关联作业',type:'reference',target_table:table,display_column:'name'};}
 /** Keep complete executable chains; LOE follows its scope and never drives ordinary work. */
 export function completeLoeScope<T extends {id:string;predecessors:any[];loe_scope?:string[];activity_type?:string}>(rows:T[],allLoeIds=new Set(rows.filter(isLoe).map(a=>a.id)),allowUnconfigured=false){

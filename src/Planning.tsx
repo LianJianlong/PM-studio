@@ -654,9 +654,12 @@ function ActivityForm({ editing, activities, onClose, }: {
                   </option>)))}
             </select>
             <select aria-label={__uiFormat("关系类型{0}", [i + 1])} value={d.type} onChange={(e) => setDependencies((s) => s.map((v, j) => j === i ? { ...v, type: e.target.value } : v))}>
-              {__ui(["FS", "SS", "FF", "SF"].map((t) => (<option key={t}>{__ui(t)}</option>)))}
+              <option value="FS">{__ui("FS 完成 → 开始")}</option>
+              <option value="SS">{__ui("SS 开始 → 开始")}</option>
+              <option value="FF">{__ui("FF 完成 → 完成")}</option>
+              <option value="SF">{__ui("SF 开始 → 完成")}</option>
             </select>
-            <input aria-label={__uiFormat("时间间隔{0}", [i + 1])} type="number" value={d.lag} onChange={(e) => setDependencies((s) => s.map((v, j) => j === i ? { ...v, lag: Number(e.target.value) } : v))}/>
+            <input aria-label={__uiFormat("时间间隔{0}", [i + 1])} title={__ui("按工作日计算：正数为滞后，负数为提前")} type="number" value={d.lag} onChange={(e) => setDependencies((s) => s.map((v, j) => j === i ? { ...v, lag: Number(e.target.value) } : v))}/>
             <button type="button" onClick={() => setDependencies((s) => s.filter((_, j) => j !== i))}>{__ui("移除")}</button>
           </div>)))}
       </Form>

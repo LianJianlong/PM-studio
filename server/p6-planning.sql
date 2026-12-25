@@ -13,3 +13,5 @@ UPDATE data_tables t SET columns=t.columns||'[{"id": "constraint_date", "name": 
 
 UPDATE data_tables t SET columns=t.columns||'[{"id":"activity_steps","name":"作业步骤","type":"json"}]'::jsonb WHERE EXISTS(SELECT 1 FROM plan_data_tables b WHERE b.table_id=t.id) AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(t.columns) f WHERE f->>'id'='activity_steps');
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='studio_app') THEN GRANT SELECT,INSERT,UPDATE,DELETE ON project_schedule_options TO studio_app; END IF; END $$;
+UPDATE data_tables t SET columns=(SELECT jsonb_agg(CASE WHEN f->>'id'='activity_type' THEN jsonb_set(f,'{options}',coalesce(f->'options','[]'::jsonb)||'["WBS汇总"]'::jsonb) ELSE f END ORDER BY i) FROM jsonb_array_elements(t.columns) WITH ORDINALITY x(f,i))
+WHERE EXISTS(SELECT 1 FROM plan_data_tables p WHERE p.table_id=t.id) AND EXISTS(SELECT 1 FROM jsonb_array_elements(t.columns) f WHERE f->>'id'='activity_type' AND NOT coalesce(f->'options','[]'::jsonb)?'WBS汇总');

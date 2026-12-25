@@ -1,11 +1,11 @@
 import {localizeChart,interfaceLocale} from "./i18n";
 import * as echarts from "echarts/core";
-import { BarChart, FunnelChart, GaugeChart, LineChart, PieChart, RadarChart, ScatterChart } from "echarts/charts";
+import { BarChart, FunnelChart, GaugeChart, LineChart, PieChart, RadarChart, ScatterChart, TreemapChart } from "echarts/charts";
 import { GridComponent, LegendComponent, RadarComponent, TooltipComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 
 echarts.use([
-  BarChart, FunnelChart, GaugeChart, LineChart, PieChart, RadarChart, ScatterChart,
+  BarChart, FunnelChart, GaugeChart, LineChart, PieChart, RadarChart, ScatterChart, TreemapChart,
   GridComponent, LegendComponent, RadarComponent, TooltipComponent, SVGRenderer,
 ]);
 

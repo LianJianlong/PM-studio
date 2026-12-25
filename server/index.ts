@@ -19,6 +19,8 @@ import {dataReadiness} from './data-readiness.ts';
 import {agendaTables} from "./agenda-table.ts";
 import {toolboxDocuments} from './toolbox-documents.ts';
 import {drawingBoards} from "./drawing-boards.ts";
+import {workbenchTools} from './workbench-tools.ts';
+import {raciRoutes} from './raci.ts';
 import {reportSchedules,startReportScheduler} from "./report-schedules.ts";
 import {registerAgentRoutes} from './ai-agent-runtime.ts';
 import {operationRecorder,securityConsole,startBackupScheduler} from "./security-console.ts";
@@ -219,7 +221,7 @@ app.post("/api/logout", async (req, res) => {
 });
 app.use(
   "/api",
-  workspaceStorage, costManagement, resourceTimeCurves, actualRemaining, constraintPreview, activityCodes, durationLinks, delayAnalysis, progressControl, scheduleControls, viewPreferences, operationsHealth, dataReadiness, releaseRoutes, publicViews, projectDashboard, planningWorkbench, networkPlans, ai, planTable, recordLinks,
+  workbenchTools, raciRoutes, workspaceStorage, costManagement, resourceTimeCurves, actualRemaining, constraintPreview, activityCodes, durationLinks, delayAnalysis, progressControl, scheduleControls, viewPreferences, operationsHealth, dataReadiness, releaseRoutes, publicViews, projectDashboard, planningWorkbench, networkPlans, ai, planTable, recordLinks,
   workItems,
   permissionExplanation,
   diagramImport, projectRoles, governance,
@@ -296,7 +298,7 @@ app.use(
     res.status(500).json({ error: "服务器处理失败，请稍后重试" });
   },
 );
-registerAgentRoutes([costManagement,resourceTimeCurves,actualRemaining,constraintPreview,activityCodes,durationLinks,delayAnalysis,progressControl,scheduleControls,networkPlans,securityConsole,publicViews,projectDashboard,planningWorkbench,planTable,recordLinks,workItems,projectRoles,governance,objects,tableMoves,departmentRoutes,files,ownerItems,references,approvals,data,planning,todoActions,resources,reportDocuments,drawingBoards,agendaTables]);
+registerAgentRoutes([workbenchTools,raciRoutes,costManagement,resourceTimeCurves,actualRemaining,constraintPreview,activityCodes,durationLinks,delayAnalysis,progressControl,scheduleControls,networkPlans,securityConsole,publicViews,projectDashboard,planningWorkbench,planTable,recordLinks,workItems,projectRoles,governance,objects,tableMoves,departmentRoutes,files,ownerItems,references,approvals,data,planning,todoActions,resources,reportDocuments,drawingBoards,agendaTables]);
 installWorkTracking(app);
 startBackupScheduler();
 startReportScheduler();

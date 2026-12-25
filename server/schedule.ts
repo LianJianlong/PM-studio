@@ -1,7 +1,7 @@
 import {progressQuality} from '../shared/progress-quality.ts';
 import {constraintDiagnostics} from '../shared/constraint-diagnostics.ts';
 import {relationshipTiming} from '../shared/cpm-report.ts';
-import {LoeError,LOE,isLoe} from '../shared/loe.ts';
+import {LoeError,LOE,isLoe,isWbsSummary,isNonDrivingType} from '../shared/loe.ts';
 import {criticalPaths} from '../shared/critical-paths.ts';
 import {durationSummary} from '../shared/duration-summary.ts';
 import type {ScheduleOptions} from '../shared/p6-planning.ts';
@@ -87,6 +87,7 @@ export function scheduleCPM(input: Activity[], calendar?:ProjectCalendar|null,st
   }
   const spans=new Map<string,number>();
   const dataOffset=policy.data_date?dateOffset(policy.data_date):0;
+  const progressedLogic=policy.progressed_logic==='override'?'override':'retained';
   for (const id of ordered) {
     const a = map.get(id)!;
     const actualStart=typeof a.actual_start==='string'?dateOffset(a.actual_start):null;
@@ -101,12 +102,15 @@ export function scheduleCPM(input: Activity[], calendar?:ProjectCalendar|null,st
       if(actualStart===null&&['开始不早于','开始于'].includes(String(a.constraint_type)))earliest=Math.max(earliest,bound);
       if(['完成不早于','完成于'].includes(String(a.constraint_type)))earliest=Math.max(earliest,bound-duration);
     }
-    for(const d of a.predecessors){
-      const p=map.get(d.id)!;
-      const from=d.type[0]==='F'?p.ef:p.es;
-      const target=from+d.lag-(d.type[1]==='F'?duration:0);
-      // Retain predecessor logic for the remaining part of started work.
-      earliest=Math.max(earliest,target);
+    const skipPredForProgressOverride=progressedLogic==='override'&&actualStart!==null&&actualFinish===null&&a.status!=='已完成';
+    if(!skipPredForProgressOverride){
+      for(const d of a.predecessors){
+        const p=map.get(d.id)!;
+        const from=d.type[0]==='F'?p.ef:p.es;
+        const target=from+d.lag-(d.type[1]==='F'?duration:0);
+        // Retain predecessor logic for the remaining part of started work.
+        earliest=Math.max(earliest,target);
+      }
     }
     if(actualStart!==null){
       a.es=actualStart;
@@ -143,13 +147,17 @@ export function scheduleCPM(input: Activity[], calendar?:ProjectCalendar|null,st
   }
   for (const id of [...ordered].reverse()) {
     const a = map.get(id)!;
-    for (const d of a.predecessors) {
-      const p = map.get(d.id)!;
-      const edge=({FS:spans.get(p.id)!,SS:0,FF:spans.get(p.id)!-spans.get(a.id)!,SF:-spans.get(a.id)!})[d.type]+d.lag;
-      if(!p.hard_applied){p.ls = Math.min(p.ls, a.ls - edge);p.lf = p.ls + spans.get(p.id)!;}
+    const skipBackwardOverride=progressedLogic==='override'&&a.actual_start!=null&&a.actual_finish==null&&a.status!=='已完成';
+    if(!skipBackwardOverride){
+      for (const d of a.predecessors) {
+        const p = map.get(d.id)!;
+        const edge=({FS:spans.get(p.id)!,SS:0,FF:spans.get(p.id)!-spans.get(a.id)!,SF:-spans.get(a.id)!})[d.type]+d.lag;
+        if(!p.hard_applied&&p.status!=='已完成'&&p.actual_finish==null){p.ls = Math.min(p.ls, a.ls - edge);p.lf = p.ls + spans.get(p.id)!;}
+      }
     }
+    if(a.status==='已完成'||a.actual_finish!=null){a.ls=a.es;a.lf=a.ef;}
     a.float = a.ls - a.es;
-    a.critical = a.float <= (policy.critical_threshold??0)+1e-8;
+    a.critical = a.status!=='已完成'&&a.actual_finish==null&&a.float <= (policy.critical_threshold??0)+1e-8;
   }
   const successors=new Map<string,Array<{activity:typeof map extends Map<string,infer V>?V:never;dependency:Dependency}>>();
   for(const a of map.values()){
@@ -157,25 +165,27 @@ export function scheduleCPM(input: Activity[], calendar?:ProjectCalendar|null,st
     for(const d of a.predecessors){if(!successors.has(d.id))successors.set(d.id,[]);successors.get(d.id)!.push({activity:a,dependency:d});}
   }
   for(const a of map.values()){
+    if(a.status==='已完成'||a.actual_finish!=null){a.free_float=0;continue;}
     let free=duration-a.ef;
-    for(const edge of successors.get(a.id)||[])free=Math.min(free,relationshipTiming(a,edge.activity,edge.dependency).gap_work_days);
+    for(const edge of successors.get(a.id)||[])free=Math.min(free,relationshipTiming(a,edge.activity,edge.dependency,progressedLogic).gap_work_days);
     a.free_float=Math.max(0,free);
   }
   {
-    const longest=new Set<string>(),pending=[...map.values()].filter(a=>Math.abs(a.ef-duration)<1e-8).map(a=>a.id);
+    const longest=new Set<string>(),pending=[...map.values()].filter(a=>a.status!=='已完成'&&a.actual_finish==null&&Math.abs(a.ef-duration)<1e-8).map(a=>a.id);
     while(pending.length){const id=pending.pop()!;if(longest.has(id))continue;longest.add(id);const a=map.get(id)!;
-      for(const d of a.predecessors){const p=map.get(d.id)!;if(relationshipTiming(p,a,d).driving)pending.push(p.id);}
+      for(const d of a.predecessors){const p=map.get(d.id)!;if(p.status!=='已完成'&&p.actual_finish==null&&relationshipTiming(p,a,d,progressedLogic).driving)pending.push(p.id);}
     }
     for(const a of map.values()){
-      a.float_critical=a.float<=(policy.critical_threshold??0)+1e-8;a.on_longest_path=longest.has(a.id);
+      const done=a.status==='已完成'||a.actual_finish!=null;
+      a.float_critical=!done&&a.float<=(policy.critical_threshold??0)+1e-8;a.on_longest_path=!done&&longest.has(a.id);
       a.critical=policy.critical_method==='longest'?a.on_longest_path:a.float_critical;
-      a.near_critical=!a.critical&&a.status!=='已完成'&&a.float>1e-8&&a.float*(calendar?.hours_per_day||24)<=(policy.near_critical_hours??16)+1e-7;
+      a.near_critical=!done&&!a.critical&&a.float>1e-8&&a.float*(calendar?.hours_per_day||24)<=(policy.near_critical_hours??16)+1e-7;
       a.critical_reason=a.critical?(policy.critical_method==='longest'?'longest':'float'):'none';
     }
   }
   const violations:Array<{predecessor:string;successor:string;type:string;shortfall_work_days:number}>=[],historicalViolations:typeof violations=[];
   for(const a of map.values())for(const d of a.predecessors){
-    const p=map.get(d.id)!,timing=relationshipTiming(p,a,d);
+    const p=map.get(d.id)!,timing=relationshipTiming(p,a,d,progressedLogic);
     if(timing.violated)violations.push({predecessor:p.id,successor:a.id,type:d.type,shortfall_work_days:-timing.gap_work_days});
     if(timing.historical_conflict)historicalViolations.push({predecessor:p.id,successor:a.id,type:d.type,shortfall_work_days:-timing.historical_gap_work_days});
   }
@@ -222,31 +232,33 @@ export function scheduleCPM(input: Activity[], calendar?:ProjectCalendar|null,st
   };
 }
 
-/** LOE is a calculated support window, not an extra driving CPM activity. */
+/** LOE and WBS Summary are calculated support/summary windows, not extra driving CPM activities. */
 export function schedule(input:Activity[],calendar?:ProjectCalendar|null,startDate?:string,method:'duration'|'equal'='duration',options?:ScheduleOptions){
- const loes=input.filter(isLoe);if(!loes.length)return scheduleCPM(input,calendar,startDate,method,options);
+ const loes=input.filter(isNonDrivingType);if(!loes.length)return scheduleCPM(input,calendar,startDate,method,options);
  const ids=new Set(loes.map(a=>a.id));
  const result=scheduleCPM(input.filter(a=>!ids.has(a.id)).map(a=>({...a,predecessors:a.predecessors.filter(d=>!ids.has(d.id))})),calendar,startDate,method,options);
  const ordinary=new Map(result.activities.map(a=>[a.id,a])),policy=options||input[0]?.schedule_options||{},hpd=calendar?.hours_per_day||24;
  const offset=(date:string,finish=false)=>{if(!calendar||!startDate)return Math.floor((Date.parse(date)-Date.parse(startDate||date))/86400000)+(finish?1:0);const target=finish?calendarDate(date,1):date;return (target>=startDate?calendarHours(calendar,startDate,target):-calendarHours(calendar,target,startDate))/hpd;};
  const moment=(v:number,edge:'start'|'finish')=>{if(!calendar||!startDate)return v;if(v>=0)return workMoment(calendar,startDate,v,edge);let days=7;while(days<60000){const base=calendarDate(startDate,-days),count=calendarHours(calendar,base,startDate)/hpd;if(count+v>=0)return -days+workMoment(calendar,base,count+v,edge);days*=2;}throw new LoeError('LOE日期超出排程范围');};
  const derived=loes.map(a=>{
-  if(a.constraint_type&&a.constraint_type!=='尽早开始')throw new LoeError('LOE不使用日期约束');
-  const scope=a.loe_scope||[];if(scope.some(id=>ids.has(id)))throw new LoeError('LOE不能关联自身或其他LOE');
-  const anchors=scope.map(id=>ordinary.get(id)).filter(Boolean) as typeof result.activities;
-  const resolved=scope.length>0&&anchors.length===scope.length,messages:string[]=[];
-  if(!resolved)messages.push('LOE关联作业未配置或不在当前可计算范围，不计算工期和费用');
+  const wbsSummary=isWbsSummary(a);
+  if(a.constraint_type&&a.constraint_type!=='尽早开始')throw new LoeError(wbsSummary?'WBS汇总不使用日期约束':'LOE不使用日期约束');
+  const scope=a.loe_scope||[];if(!wbsSummary&&scope.some(id=>ids.has(id)))throw new LoeError('LOE不能关联自身或其他LOE');
+  const wbsId=(a as any).custom_data?.wbs?.[0]||(a as any).wbs_id;
+  const anchors=wbsSummary?(wbsId?[...ordinary.values()].filter((x:any)=>(x.custom_data?.wbs?.[0]||x.wbs_id)===wbsId):scope.map(id=>ordinary.get(id)).filter(Boolean)) as typeof result.activities:(scope.map(id=>ordinary.get(id)).filter(Boolean) as typeof result.activities);
+  const resolved=wbsSummary?anchors.length>0:(scope.length>0&&anchors.length===scope.length),messages:string[]=[];
+  if(!resolved)messages.push(wbsSummary?'WBS汇总所属WBS下暂无可计算作业，不计算工期和费用':'LOE关联作业未配置或不在当前可计算范围，不计算工期和费用');
   let es=resolved?Math.min(...anchors.map(x=>x.work_es)):0,ef=resolved?Math.max(...anchors.map(x=>x.work_ef)):0;
   if(a.actual_start)es=offset(a.actual_start);else if(policy.forecast_remaining&&policy.data_date&&resolved)es=Math.max(es,offset(policy.data_date));
   if(a.actual_finish)ef=offset(a.actual_finish,true);
-  if(ef<es){messages.push('LOE结束边界早于开始边界，请核对实际日期和关联范围');ef=es;}
+  if(ef<es){messages.push(wbsSummary?'WBS汇总结束边界早于开始边界，请核对实际日期和所属WBS':'LOE结束边界早于开始边界，请核对实际日期和关联范围');ef=es;}
   const duration=resolved?Math.ceil(Math.max(0,ef-es)*hpd-1e-7)/hpd:0;
   const remaining=a.actual_finish?0:policy.forecast_remaining&&policy.data_date?Math.max(0,ef-Math.max(es,offset(policy.data_date))):duration*(1-Number(a.progress)/100);
   const start=moment(es,'start'),finish=duration?moment(ef,'finish'):start;
-  return {...a,input_duration:Number(a.duration),original_duration:duration,duration,remaining_duration:Math.max(0,Math.ceil(remaining*hpd-1e-7)/hpd),progress:Number(a.progress),status:a.actual_finish||Number(a.progress)===100?'已完成':a.actual_start||Number(a.progress)>0?'进行中':'未开始',es:start,ef:finish,ls:moment(resolved?Math.min(...anchors.map(x=>x.work_ls)):es,'start'),lf:moment(resolved?Math.max(...anchors.map(x=>x.work_lf)):ef,'finish'),work_es:es,work_ef:ef,work_ls:resolved?Math.min(...anchors.map(x=>x.work_ls)):es,work_lf:resolved?Math.max(...anchors.map(x=>x.work_lf)):ef,float:resolved?Math.min(...anchors.map(x=>x.float)):0,free_float:resolved?Math.min(...anchors.map(x=>x.free_float)):0,critical:false,float_critical:false,on_longest_path:false,near_critical:false,critical_reason:'loe',float_paths:[],hard_applied:false,forecast_anchor:!!policy.forecast_remaining,loe_resolved:resolved,non_driving:true,constraint_messages:messages};
+  return {...a,input_duration:Number(a.duration),original_duration:duration,duration,remaining_duration:Math.max(0,Math.ceil(remaining*hpd-1e-7)/hpd),progress:Number(a.progress),status:a.actual_finish||Number(a.progress)===100?'已完成':a.actual_start||Number(a.progress)>0?'进行中':'未开始',es:start,ef:finish,ls:moment(resolved?Math.min(...anchors.map(x=>x.work_ls)):es,'start'),lf:moment(resolved?Math.max(...anchors.map(x=>x.work_lf)):ef,'finish'),work_es:es,work_ef:ef,work_ls:resolved?Math.min(...anchors.map(x=>x.work_ls)):es,work_lf:resolved?Math.max(...anchors.map(x=>x.work_lf)):ef,float:resolved?Math.min(...anchors.map(x=>x.float)):0,free_float:resolved?Math.min(...anchors.map(x=>x.free_float)):0,critical:false,float_critical:false,on_longest_path:false,near_critical:false,critical_reason:wbsSummary?'wbs_summary':'loe',float_paths:[],hard_applied:false,forecast_anchor:!!policy.forecast_remaining,loe_resolved:resolved,non_driving:true,constraint_messages:messages};
  });
  const all=new Map<string,any>([...result.activities,...derived].map(a=>[a.id,a]));
  const activities=input.map(a=>({...all.get(a.id),predecessors:a.predecessors,non_driving_predecessors:a.predecessors.filter(d=>ids.has(d.id)).map(d=>d.id)})) as (ReturnType<typeof scheduleCPM>['activities'][number]&{loe_resolved?:boolean;non_driving?:boolean})[];
- const included=activities.filter(a=>!isLoe(a)||a.loe_resolved);
- return {...result,activities,progress_quality:progressQuality(input,calendar||naturalCalendar,startDate,policy.data_date),duration:Math.max(0,...included.map(a=>a.ef)),work_duration:Math.max(0,...included.map(a=>a.work_ef)),duration_summary:durationSummary(included,hpd),progress_note:'实体进度按普通作业计算，LOE支持性作业不重复计权'};
+ const included=activities.filter(a=>!isNonDrivingType(a)||a.loe_resolved);
+ return {...result,activities,progress_quality:progressQuality(input,calendar||naturalCalendar,startDate,policy.data_date),duration:Math.max(0,...included.map(a=>a.ef)),work_duration:Math.max(0,...included.map(a=>a.work_ef)),duration_summary:durationSummary(included,hpd),progress_note:'实体进度按普通作业计算，LOE与WBS汇总作业不重复计权'};
 }

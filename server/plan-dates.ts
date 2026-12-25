@@ -17,10 +17,11 @@ export async function attachPlanStarts(project:string,activities:Activity[],c:pg
  const values=new Map(rows.map(r=>[r.activity_id,r.data])),linkedIds=new Map(rows.map(r=>[r.record_id,r.activity_id]));
  return activities.map(a=>{const data=values.get(a.id)||{};const extras=activityPlanningValues(data);
  const progress=planningProgress({...data,duration:a.duration},a.progress);
- return {...a,...extras,loe_scope:extras.loe_scope.map((id:string)=>linkedIds.get(id)||id),progress,schedule_options:options,start_not_before:field?data[field.id]||undefined:undefined} as Activity;});
+ const wbsId=Array.isArray(data.wbs)?data.wbs[0]:(typeof data.wbs==='string'?data.wbs:undefined);
+ return {...a,...extras,wbs_id:wbsId,loe_scope:extras.loe_scope.map((id:string)=>linkedIds.get(id)||id),progress,schedule_options:options,start_not_before:field?data[field.id]||undefined:undefined} as Activity;});
 }
 export async function completePlanScope(project:string,activities:Activity[],c:pg.Pool|pg.PoolClient=pool,preview=false){
- const typed=await attachPlanStarts(project,activities,c);const all=(await c.query("SELECT l.activity_id FROM plan_activity_records l JOIN activities a ON a.id=l.activity_id JOIN records r ON r.id=l.record_id WHERE a.project_id=$1 AND r.data->>'activity_type'='LOE持续性作业'",[project])).rows;
+ const typed=await attachPlanStarts(project,activities,c);const all=(await c.query("SELECT l.activity_id FROM plan_activity_records l JOIN activities a ON a.id=l.activity_id JOIN records r ON r.id=l.record_id WHERE a.project_id=$1 AND r.data->>'activity_type' IN ('LOE持续性作业','WBS汇总')",[project])).rows;
  return completeLoeScope(typed,new Set(all.map(r=>r.activity_id)),preview);
 }
 export async function planRecordDates(project:string,c:pg.Pool|pg.PoolClient=pool,permission?:any,user?:string){

@@ -2,6 +2,7 @@ import {Router} from 'express';import {z} from 'zod';
 import {pool,uid,audit,requestActor,tx} from './db.ts';
 import {access,canManage,requireThat} from './auth.ts';
 import {generateReportWorkbook} from './report-documents.ts';
+import {emitProjectWebhook} from './workbench-tools.ts';
 import {nextReportOccurrence,reportClockAnchor} from '../shared/report-recurrence.ts';
 export const reportSchedules=Router();
 const input=z.object({name:z.string().trim().min(1).max(120),report_id:z.string().uuid(),run_at:z.iso.datetime({offset:true}).optional(),time_of_day:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),repeat_kind:z.enum(['once','day','week','month']).default('once'),repeat_interval:z.number().int().min(1).max(365).default(1),month_days:z.array(z.number().int().min(1).max(31)).max(31).optional(),weekdays:z.array(z.number().int().min(1).max(7)).max(7).default([]),time_zone:z.string().max(100).refine(v=>{try{new Intl.DateTimeFormat('en',{timeZone:v});return true}catch{return false}},'无效时区').default('Europe/Helsinki'),version:z.number().int().positive().optional()}).refine(b=>!!b.run_at||!!b.time_of_day,'请选择执行时间');
@@ -44,7 +45,7 @@ export async function runDueReportSchedules(){if(busy)return;busy=true;try{
  for(const row of (await pool.query("SELECT * FROM report_schedules WHERE status='running' AND started_at<now()-interval '30 minutes'")).rows)await finish(row,undefined,'执行中断');
  for(let i=0;i<5;i++){
   const row=(await pool.query("UPDATE report_schedules SET status='running',started_at=now(),version=version+1 WHERE id=(SELECT id FROM report_schedules WHERE status='pending' AND run_at<=now() ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT 1) AND status='pending' RETURNING *")).rows[0];if(!row)break;
-  await requestActor.run(row.created_by,async()=>{try{const a=await manager(row.created_by,row.project_id),result=await generateReportWorkbook(row.created_by,row.report_id,undefined,row.time_zone);requireThat(result.buffer.length<=20*1024*1024,400,'报表超过20MB，请拆分报表');await finish(row,result);await audit(pool,a.workspace_id,row.created_by,'report.schedule.completed',row.id,{scheduled_at:row.run_at,version:result.version})}catch(error:any){await finish(row,undefined,String(error.message||'生成失败').slice(0,500))}});
+  await requestActor.run(row.created_by,async()=>{try{const a=await manager(row.created_by,row.project_id),result=await generateReportWorkbook(row.created_by,row.report_id,undefined,row.time_zone);requireThat(result.buffer.length<=20*1024*1024,400,'报表超过20MB，请拆分报表');await finish(row,result);await audit(pool,a.workspace_id,row.created_by,'report.schedule.completed',row.id,{scheduled_at:row.run_at,version:result.version});void emitProjectWebhook(row.project_id,'report.completed',{schedule_id:row.id,name:row.name,filename:result.name,version:result.version});}catch(error:any){await finish(row,undefined,String(error.message||'生成失败').slice(0,500))}});
  }
 }finally{busy=false}}
-export function startReportScheduler(){const run=()=>runDueReportSchedules().catch(()=>console.error('Report scheduler failed'));void run();setInterval(run,30000).unref()}
+export function startReportScheduler(){const run=()=>runDueReportSchedules().catch((e)=>console.error('Report scheduler failed:',e instanceof Error?e.message:String(e)));void run();setInterval(run,30000).unref()}

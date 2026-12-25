@@ -42,7 +42,7 @@ CREATE TRIGGER cost_account_scope BEFORE INSERT OR UPDATE ON project_cost_accoun
 DROP TRIGGER IF EXISTS allocation_cost_scope ON allocation_cost_accounts;
 CREATE TRIGGER allocation_cost_scope BEFORE INSERT OR UPDATE ON allocation_cost_accounts FOR EACH ROW EXECUTE FUNCTION guard_project_cost_account();
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='studio_app') THEN
- REVOKE ALL ON resource_rate_versions FROM studio_app;GRANT SELECT ON resource_rate_versions TO studio_app;
+ REVOKE ALL ON resource_rate_versions FROM studio_app;GRANT SELECT ON resource_rate_versions TO studio_app;GRANT SELECT ON SEQUENCE resource_rate_versions_id_seq TO studio_app;
  GRANT SELECT,INSERT,UPDATE ON project_cost_accounts TO studio_app;
  GRANT SELECT,INSERT,UPDATE,DELETE ON allocation_cost_accounts TO studio_app;
  END IF;END $$;

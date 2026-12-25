@@ -10,14 +10,15 @@ import TableColumnResize from "./TableColumnResize";
 import TableFontColors from "./TableFontColors";
 const DrawingBoard=lazy(()=>import("./Toolbox"));
 const SecurityConsole=lazy(()=>import("./SecurityConsole"));
+const ReportGovernanceTab=lazy(()=>import("./ReportGovernanceTab"));
 import StartupDefaults from './StartupDefaults';
 import {readNavigation,rememberNavigation} from './navigation-session';
 import {startupSelection} from '../shared/startup-selection';
 import { translateUiValue as __ui } from "./i18n";
 const AIAssistant=lazy(()=>import("./AIAssistant"));
 import { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react";
-import { Database, PencilRuler, Home, Users, CalendarDays, ChartNoAxesCombined, FileText, Bot, ShieldCheck, ClipboardCheck, Menu, LogOut, Plus, ChevronRight, CheckCircle2, KeyRound, Layers, FolderKanban, RefreshCw, X, } from "lucide-react";
-import { api, useApi, AppContext, Modal, Confirm, Form, Field, ErrorBox, Loading, Empty, roles, today, } from "./lib";
+import { Database, Globe2, PencilRuler, Home, Users, CalendarDays, ChartNoAxesCombined, FileText, Bot, ShieldCheck, ClipboardCheck, Menu, LogOut, Plus, ChevronRight, CheckCircle2, KeyRound, Layers, FolderKanban, RefreshCw, X, } from "lucide-react";
+import { api, useApi, AppContext, Modal, Confirm, Form, Field, ErrorBox, Loading, Empty, PageTitle, roles, today, } from "./lib";
 const Insights=lazy(()=>import("./Insights").then(m=>({default:m.Insights})));
 const Reports=lazy(()=>import("./Insights").then(m=>({default:m.Reports})));
 const ProjectDashboard=lazy(()=>import("./ProjectDashboard"));
@@ -254,7 +255,17 @@ export default function App() {
             </div>
             <div className="context-picker">
               <span>{__ui(text("工作空间", "Workspace"))}</span>
-              <SearchableSelect aria-label={__ui("工作空间")} value={workspaceId} onChange={async (e) => {
+              <SearchableSelect aria-label={__ui("工作空间")} value={workspaceId} footer={(boot?.user?.system_admin || context?.permission?.role === "owner" || workspace?.role === "owner") ? (close) => (
+                <button type="button" className="searchable-select-action" onClick={async () => {
+                  if (!(await canLeave())) return;
+                  close();
+                  setPage("workspace-cockpit");
+                  setMobile(false);
+                }}>
+                  <span>{__ui("空间驾驶舱")}</span>
+                  <ChevronRight size={14}/>
+                </button>
+              ) : undefined} onChange={async (e) => {
             const next = e.target.value;
             if (!(await canLeave()))
                 return;
@@ -371,7 +382,7 @@ export default function App() {
             </div>
             {__ui(((workspace?.lifecycle && workspace.lifecycle !== "active") ||
             (project?.lifecycle && project.lifecycle !== "active")) && (<div className="note">{__ui("当前空间或项目处于非活动状态，业务写入已暂停。管理者可在“对象管理”中检查并激活。")}</div>))}
-            {__ui(page === "security" ? (<SecurityConsole key={workspaceId}/>) : page === "objects" ? (<ObjectManager key={workspaceId + project?.id}/>) : page === "settings" ? (<Governance key={workspaceId + project?.id} section="settings"/>) : page === "approvals" ? (<Governance key={workspaceId + project?.id} section="approvals"/>) : !project ? (<div className="page">
+            {__ui(page === "workspace-cockpit" && (boot?.user?.system_admin || context?.permission?.role === "owner" || workspace?.role === "owner") ? (<div className="page"><PageTitle icon={Globe2} title={__ui("空间驾驶舱")} subtitle={__ui("跨空间多项目组合、项目简报与 Ontology 影响评估")}/><ReportGovernanceTab key={workspaceId + (project?.id || "")}/></div>) : page === "security" ? (<SecurityConsole key={workspaceId}/>) : page === "objects" ? (<ObjectManager key={workspaceId + project?.id}/>) : page === "settings" ? (<Governance key={workspaceId + project?.id} section="settings"/>) : page === "approvals" ? (<Governance key={workspaceId + project?.id} section="approvals"/>) : !project ? (<div className="page">
                 <Empty text={__ui("创建项目，开始管理全周期数据")}>
                   <button className="primary" onClick={() => setDialog("project")}>
                     <Plus size={16}/>{__ui("创建项目")}</button>

@@ -210,7 +210,14 @@ export default function AIAssistant() {
               </p>
             </div>
           )}
-          {!messages.length&&<div className="ai-quick-prompts">{["查询当前项目有哪些可读数据表","检查指定表的数据一致性","分析一条记录的关联与影响"].map(text=><button type="button" key={text} disabled={busy} onClick={()=>{setPrompt(__ui(text));composeRef.current?.querySelector("textarea")?.focus()}}>{__ui(text)}</button>)}</div>}
+          {!messages.length&&<div className="ai-quick-prompts">{[
+            "查询当前项目有哪些可读数据表",
+            "检查指定表的数据一致性",
+            "分析一条记录的关联与影响",
+            "诊断当前计划健康度、关键路径延误原因并给出赶工建议",
+            "汇总本周项目进度、挣值偏差、待办及风险，生成项目执行简报",
+            "将以下会议纪要拆解为待办事项与风险台账草稿（附责任人与截止日）："
+          ].map(text=><button type="button" key={text} disabled={busy} onClick={()=>{setPrompt(__ui(text));composeRef.current?.querySelector("textarea")?.focus()}}>{__ui(text)}</button>)}</div>}
           {messages.map((m, i) => (
             <article key={i} className={"ai-message " + m.role}>
               <strong>

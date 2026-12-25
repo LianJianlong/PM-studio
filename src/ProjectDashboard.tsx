@@ -4,9 +4,11 @@ import {formatUiTemplate as __uiFormat} from "./i18n";
 import { useInterface } from "./Preferences";
 import { translateUiValue as __ui } from "./i18n";
 import { useEffect, useRef, useState } from "react";
+import { Activity, BarChart3, CheckSquare, Layers, SlidersHorizontal, Sparkles, TrendingUp } from "lucide-react";
 import { api, useApi, useApp, Modal, Form, Field, ErrorBox, Loading, Empty, } from "./lib";
 import { Overview } from "./Insights";
-import { Chart, chartTypes } from "./ReportDesigner";
+import { Chart } from "./ReportDesigner";
+import ChartTypePicker from "./ChartTypePicker";
 import { formatExact, displayValue } from "../shared/fields";
 import { evaluateFormula } from "../shared/formulas";
 import "./project-dashboard.css";
@@ -46,12 +48,30 @@ function OriginalTable({ widget, project, tick, }: {
       </div>
     </>);
 }
-function ProgressChart({points,kind='progress',unit=''}:{points:any[];kind?:'progress'|'earned';unit?:string}){
+function ProgressChart({points,kind='progress',unit='',chartStyle='line'}:{points:any[];kind?:'progress'|'earned';unit?:string;chartStyle?:'line'|'bar'}){
  const {language}=useInterface(),host=useRef<HTMLDivElement>(null);
- useEffect(()=>{let disposed=false,chart:any,observer:ResizeObserver;import('./ReportChart').then(({mountReportChart})=>{if(disposed||!host.current)return;const defs=kind==='earned'?[['pv','计划值 PV','#6a84b9'],['ev','挣值 EV','#218771'],['ac','实际成本 AC','#d47a48']]:[['planned','计划累计','#6a84b9'],['actual','已审实际累计','#218771'],['current','当前填报完成率','#d47a48']];chart=mountReportChart(host.current,{tooltip:{trigger:'axis'},legend:{type:'scroll',bottom:0,itemWidth:14,textStyle:{fontSize:11},data:defs.map(d=>__ui(d[1]))},grid:{left:55,right:20,top:30,bottom:70},xAxis:{type:'category',data:points.map(p=>p.date)},yAxis:{type:'value',...(unit==='%'?{min:0,max:100,axisLabel:{formatter:'{value}%'}}:{})},series:defs.map(([key,name,color])=>({name:__ui(name),type:key==='current'?'scatter':'line',showSymbol:true,symbolSize:key==='current'?9:4,connectNulls:key==='actual',smooth:false,data:points.map(p=>p[key]===null||p[key]===undefined?null:Number(p[key])),itemStyle:{color},lineStyle:{color,type:key==='planned'?'dashed':'solid'}}))});observer=new ResizeObserver(()=>chart.resize());observer.observe(host.current);});return()=>{disposed=true;observer?.disconnect();chart?.dispose();};},[points,language,kind,unit]);return <div className="dashboard-chart" ref={host}/>;
+ useEffect(()=>{let disposed=false,chart:any,observer:ResizeObserver;import('./ReportChart').then(({mountReportChart})=>{if(disposed||!host.current)return;const defs=kind==='earned'?[['pv','计划值 PV','#4779d3','rgba(71,121,211,0.16)'],['ev','挣值 EV','#0f9e91','rgba(15,158,145,0.22)'],['ac','实际成本 AC','#e46b73','rgba(228,107,115,0.14)']]:[['planned','计划累计','#4779d3','rgba(71,121,211,0.14)'],['actual','已审实际累计','#0f9e91','rgba(15,158,145,0.24)'],['current','当前填报完成率','#f3b84d','rgba(243,184,77,0.18)']];chart=mountReportChart(host.current,{tooltip:{trigger:'axis',axisPointer:{type:chartStyle==='bar'?'shadow':'cross'}},legend:{type:'scroll',bottom:0,itemWidth:14,textStyle:{fontSize:11},data:defs.map(d=>__ui(d[1]))},grid:{left:55,right:20,top:28,bottom:64},xAxis:{type:'category',data:points.map(p=>p.date)},yAxis:{type:'value',...(unit==='%'?{min:0,max:100,axisLabel:{formatter:'{value}%'}}:{})},series:defs.map(([key,name,color,areaColor])=>chartStyle==='bar'?({name:__ui(name),type:'bar',barMaxWidth:18,itemStyle:{color,borderRadius:[4,4,0,0]},data:points.map(p=>p[key]===null||p[key]===undefined?null:Number(p[key]))}):({name:__ui(name),type:key==='current'?'scatter':'line',showSymbol:true,symbolSize:key==='current'?10:5,connectNulls:key==='actual',smooth:key!=='current',data:points.map(p=>p[key]===null||p[key]===undefined?null:Number(p[key])),itemStyle:{color},lineStyle:{color,width:key==='planned'?2:2.5,type:key==='planned'?'dashed':'solid'},...(key!=='current'?{areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:areaColor},{offset:1,color:'rgba(255,255,255,0)'}]}}}:{})}))});observer=new ResizeObserver(()=>chart.resize());observer.observe(host.current);});return()=>{disposed=true;observer?.disconnect();chart?.dispose();};},[points,language,kind,unit,chartStyle]);return <div className="dashboard-chart" ref={host}/>;
+}
+const quickCharts = [
+    ["bar", "柱状"],
+    ["ranking", "排行"],
+    ["area", "面积"],
+    ["donut", "环形"],
+    ["rose", "玫瑰"],
+    ["treemap", "树图"],
+    ["radar", "雷达"],
+    ["gauge", "仪表"],
+] as const;
+function cardIcon(w: any) {
+    if (w.kind === "progress") return TrendingUp;
+    if (w.kind === "earned") return Activity;
+    if (w.kind === "todo") return CheckSquare;
+    if (w.config?.sourceMode === "priority_ledger") return Layers;
+    if (w.kind === "custom") return Sparkles;
+    return BarChart3;
 }
 export default function ProjectDashboard() {
-    const { project, tick, navigate, reload, notify } = useApp(), [poll, setPoll] = useState(0), [edit, setEdit] = useState<any>(null), [mappingId, setMappingId] = useState(""), [displayMode, setDisplayMode] = useState("default");
+    const { project, tick, navigate, reload, notify } = useApp(), [poll, setPoll] = useState(0), [edit, setEdit] = useState<any>(null), [mappingId, setMappingId] = useState(""), [displayMode, setDisplayMode] = useState("default"), [chartType, setChartType] = useState("bar"), [previewTypes, setPreviewTypes] = useState<Record<string, string>>({});
     const { data, error } = useApi<any>(`/projects/${project.id}/dashboard`, tick + poll);
     const { data: folder, error: folderError } = useApi<any>(`/projects/${project.id}/public`, tick + poll);
     const { data: datasets, error: datasetError } = useApi<any[]>(`/projects/${project.id}/report-datasets`, tick + poll);
@@ -65,6 +85,7 @@ export default function ProjectDashboard() {
         setEdit(w);
         setMappingId(w.config?.mappingId || "");
         setDisplayMode(w.config?.displayMode || "default");
+        setChartType(w.config?.chartType || "bar");
     }
     if (error || folderError || datasetError)
         return (<ErrorBox message={__ui(error || folderError || datasetError)}/>);
@@ -72,15 +93,32 @@ export default function ProjectDashboard() {
         return <Loading />;
     const ordered = data.widgets.filter((w: any) => w.kind !== "custom"), custom = data.widgets.filter((w: any) => w.kind === "custom");
     function card(w: any) {
-        return (<section className={"panel dashboard-card " +
-                (w.kind === "progress"||w.config?.sourceMode==='priority_ledger' ? "dashboard-wide" : "")} key={w.id}>
+        const Icon = cardIcon(w);
+        const isWide = w.kind === "progress" || w.config?.sourceMode === "priority_ledger";
+        const kindClass = w.config?.sourceMode === "priority_ledger" ? "ledger" : (w.kind || "default");
+        const activeChartType = previewTypes[w.id] || w.config?.chartType || "bar";
+        const progressStyle = (previewTypes[w.id] === "bar" ? "bar" : "line") as "line" | "bar";
+        const canSwitchProgress = (w.kind === "progress" || w.kind === "earned") && w.config?.displayMode !== "table" && w.config?.displayMode !== "chart" && !w.message;
+        const isStandardChart = !w.message && !(w.config?.sourceMode === "priority_ledger" && w.config?.displayMode === "default") && w.config?.displayMode !== "table" && !(w.kind === "progress" && w.config?.displayMode !== "chart") && !(w.kind === "todo" && w.config?.sourceMode === "project_todos") && !(w.kind === "earned" && w.config?.displayMode !== "chart");
+        return (<section className={`panel dashboard-card dashboard-card--${kindClass} ${isWide ? "dashboard-wide" : ""}`} key={w.id}>
         <div className="section-heading">
-          <h3>{__ui(w.name)}</h3>
-          {__ui(data.can_manage && (<button onClick={() => configure(w)}>{__ui("配置")}</button>))}
+          <div className="dashboard-card-title">
+            <span className="dashboard-card-icon"><Icon size={16}/></span>
+            <h3>{__ui(w.name)}</h3>
+          </div>
+          <div className="dashboard-card-actions">
+            {canSwitchProgress && (<div className="dashboard-chart-switcher" role="group" aria-label={__ui("切换视图")}>
+                <button type="button" className={progressStyle === "line" ? "active" : ""} onClick={() => setPreviewTypes((p) => ({ ...p, [w.id]: "line" }))}>{__ui("曲线")}</button>
+                <button type="button" className={progressStyle === "bar" ? "active" : ""} onClick={() => setPreviewTypes((p) => ({ ...p, [w.id]: "bar" }))}>{__ui("柱状")}</button>
+              </div>)}
+            {__ui(data.can_manage && (<button className="dashboard-config-btn" onClick={() => configure(w)}><SlidersHorizontal size={13}/>{__ui("配置")}</button>))}
+          </div>
         </div>
-        <p className="help">{__ui("数据源 ·")}{__ui(" ")}
-          {__ui(w.config?.status === "all" ? "全部有效状态" : "按配置审批状态")}{__ui("· 自动更新")}</p>
-        {__ui(w.message ? (<Empty text={__ui(w.message)}/>) : w.config?.sourceMode==='priority_ledger'&&w.config?.displayMode==='default' ? <DashboardLedger widget={w} project={project.id} tick={tick+poll}/> : w.config?.displayMode === "table" ? (<OriginalTable widget={w} project={project.id} tick={tick + poll}/>) : w.kind === "progress" && w.config?.displayMode !== "chart" ? (<>{__ui(!!w.data.completeness?.omitted && <ErrorBox message={__uiFormat("有{0}条记录缺少日期，未计入S曲线；遗漏计划量 {1}，实际量 {2}。请在数据录入中补全日期。记录ID：{3}", [w.data.completeness.omitted, w.data.completeness.planned, w.data.completeness.actual, w.data.completeness.recordIds.join('、')])}/>)}{__ui(w.data.points.length ? (<ProgressChart points={w.data.points} unit={w.data.unit}/>) : (<Empty text={__ui("暂无已授权的进度数据")}/>))}</>) : w.kind === "todo" && w.config?.sourceMode==='project_todos' ? (<><Chart type="donut" rows={w.data.rows} overall={w.data.overall}/><ul className="dashboard-todos">{w.data.todos.map((t:any)=><li key={t.id}><span><strong>{t.title}</strong><small>{__ui(t.source)} · {t.owner}</small></span><span>{t.due_date||'—'} · {__ui(t.status)}</span></li>)}</ul><button onClick={()=>navigate('owner-items')}>{__ui('事项与日历')}</button></>) : w.kind === "earned" && w.config?.displayMode !== "chart" ? (w.data.empty?<Empty text={__ui(w.data.note)}/>:<><p className="help">{__ui('统计日期')}：{w.data.date} · {w.data.currency||project.currency}</p><ProgressChart points={w.data.points||[]} kind="earned"/><div className="earned-metrics">
+        <div className="dashboard-meta-pills">
+          <span className="dashboard-pill">{__ui(w.config?.status === "all" ? "全部有效状态" : "按配置审批状态")}</span>
+          <span className="dashboard-pill dashboard-pill-live"><i />{__ui("自动更新")}</span>
+        </div>
+        {__ui(w.message ? (<Empty text={__ui(w.message)}/>) : w.config?.sourceMode==='priority_ledger'&&w.config?.displayMode==='default' ? <DashboardLedger widget={w} project={project.id} tick={tick+poll}/> : w.config?.displayMode === "table" ? (<OriginalTable widget={w} project={project.id} tick={tick + poll}/>) : w.kind === "progress" && w.config?.displayMode !== "chart" ? (<>{__ui(!!w.data.completeness?.omitted && <ErrorBox message={__uiFormat("有{0}条记录缺少日期，未计入S曲线；遗漏计划量 {1}，实际量 {2}。请在数据录入中补全日期。记录ID：{3}", [w.data.completeness.omitted, w.data.completeness.planned, w.data.completeness.actual, w.data.completeness.recordIds.join('、')])}/>)}{__ui(w.data.points.length ? (<ProgressChart points={w.data.points} unit={w.data.unit} chartStyle={progressStyle}/>) : (<Empty text={__ui("暂无已授权的进度数据")}/>))}</>) : w.kind === "todo" && w.config?.sourceMode==='project_todos' ? (<><Chart type="donut" rows={w.data.rows} overall={w.data.overall}/><ul className="dashboard-todos">{w.data.todos.map((t:any)=><li key={t.id}><span><strong className="todo-title-row"><i className={`todo-dot ${t.status === "已完成" ? "is-done" : t.status === "已逾期" ? "is-overdue" : "is-open"}`}/>{t.title}</strong><small>{__ui(t.source)} · {t.owner}</small></span><span className="todo-meta-tag">{t.due_date||'—'} · {__ui(t.status)}</span></li>)}</ul><button onClick={()=>navigate('owner-items')}>{__ui('事项与日历')}</button></>) : w.kind === "earned" && w.config?.displayMode !== "chart" ? (w.data.empty?<Empty text={__ui(w.data.note)}/>:<><p className="help">{__ui('统计日期')}：{w.data.date} · {w.data.currency||project.currency}</p><ProgressChart points={w.data.points||[]} kind="earned" chartStyle={progressStyle}/><div className="earned-metrics">
             {__ui([
                     ["pv", "计划值 PV"],
                     ["ev", "挣值 EV"],
@@ -89,7 +127,10 @@ export default function ProjectDashboard() {
                     ["sv", "进度偏差 SV"],
                     ["cpi", "成本绩效 CPI"],
                     ["spi", "进度绩效 SPI"],
-                ].map(([key, label]) => (<div key={key}>
+                ].map(([key, label]) => {
+                    const num = w.data[key] === null ? null : Number(w.data[key]);
+                    const statusClass = num === null ? "" : ["cpi", "spi"].includes(key) ? (num >= 1 ? "is-good" : "is-warn") : ["cv", "sv"].includes(key) ? (num >= 0 ? "is-good" : "is-warn") : "";
+                    return (<div key={key} className={`earned-metric-tile ${statusClass}`}>
                 <span>{__ui(label)}</span>
                 <strong>
                   {__ui(w.data[key] === null
@@ -100,12 +141,18 @@ export default function ProjectDashboard() {
                             })
                             : w.data[key]))}
                 </strong>
-              </div>)))}
+              </div>);
+                }))}
           </div></>) : (<>
-            <strong className="dashboard-total">
-              {__ui(formatExact(w.data.overall))}
-            </strong>
-            {__ui(w.data.rows.length ? (<Chart type={w.config?.chartType || "bar"} rows={w.data.rows} gaugeMax={w.config?.gaugeMax ?? 100} overall={w.data.overall}/>) : (<Empty text={__ui("暂无符合条件的记录")}/>))}
+            <div className="dashboard-kpi-row">
+              <strong className="dashboard-total">
+                {__ui(formatExact(w.data.overall))}
+              </strong>
+              {isStandardChart && !!w.data.rows.length && (<div className="dashboard-chart-switcher" role="group" aria-label={__ui("切换图表样式")}>
+                  {quickCharts.map(([cid, cname]) => (<button type="button" key={cid} className={activeChartType === cid ? "active" : ""} onClick={() => setPreviewTypes((p) => ({ ...p, [w.id]: cid }))}>{__ui(cname)}</button>))}
+                </div>)}
+            </div>
+            {__ui(w.data.rows.length ? (<Chart type={activeChartType} rows={w.data.rows} gaugeMax={w.config?.gaugeMax ?? 100} overall={w.data.overall}/>) : (<Empty text={__ui("暂无符合条件的记录")}/>))}
             {__ui(w.data.groupCount > w.data.rows.length && (<p className="help">{__ui("图表显示前")}{__ui(w.data.rows.length)}{__ui("组；整体指标统计全部匹配数据。")}</p>))}
           </>))}
         {w.kind==='progress'&&w.data?.unit==='%'&&<p className="help">{__ui(w.data.progress_method==='equal'?'计划按作业等权计算；实际快照应使用同一计量口径。':'计划按工作工期加权计算；实际快照应使用同一计量口径。')}</p>}
@@ -201,12 +248,8 @@ export default function ProjectDashboard() {
                 <option value="chart">{__ui("ECharts图表")}</option>
               </select>
             </Field>
-            {__ui(displayMode === "chart" && (<Field label={__ui("图表类型")}>
-                <select name="chartType" defaultValue={edit.config?.chartType || "bar"}>
-                  {__ui(chartTypes.map(([id, name]) => (<option key={id} value={id}>
-                      {__ui(name)}
-                    </option>)))}
-                </select>
+            {__ui((displayMode === "chart" || (displayMode !== "table" && edit.kind !== "progress" && edit.kind !== "earned")) && (<Field label={__ui("图表类型（点击示意选择）")}>
+                <ChartTypePicker value={chartType} onChange={setChartType}/>
               </Field>))}
             {__ui(displayMode !== "table" && (<>
                 <Field label={__ui("仪表图目标 / 上限")}>
@@ -263,13 +306,6 @@ export default function ProjectDashboard() {
                       </Field>)))}
                     <p className="help">{__ui("从台账汇总PV、EV、AC；CPI=EV/AC，SPI=EV/PV，分母为零时显示空值。")}</p>
                   </>) : (<>
-                    {__ui(displayMode !== "chart" && (<Field label={__ui("图表类型")}>
-                        <select name="chartType" defaultValue={edit.config?.chartType || "bar"}>
-                          {__ui(chartTypes.map(([id, name]) => (<option key={id} value={id}>
-                              {__ui(name)}
-                            </option>)))}
-                        </select>
-                      </Field>))}
                     <Field label={__ui("分类维度")}>
                       <select name="dimension" defaultValue={edit.config?.dimension || "__status__"}>
                         {__ui(dataset.dimensions.map((f: any) => (<option key={f.id} value={f.id}>

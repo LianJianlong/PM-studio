@@ -97,10 +97,13 @@ const types = [
 export const chartTypes = [
     ["bar", "柱状图"],
     ["horizontalBar", "条形图"],
+    ["ranking", "排行条形图"],
     ["line", "折线图"],
     ["area", "面积图"],
     ["pie", "饼图"],
     ["donut", "环形图"],
+    ["rose", "南丁格尔玫瑰图"],
+    ["treemap", "矩形树图"],
     ["scatter", "散点图"],
     ["radar", "雷达图"],
     ["funnel", "漏斗图"],
@@ -169,12 +172,13 @@ export function makeOption(type: string, rows: {
 }[], gaugeMax = 100, overall?: string | number) {
     const labels = rows.map((r) => r.label), values = rows.map((r) => Number(r.value));
     const common = {
-        color: ["#0f9e91", "#4779d3", "#f3b84d", "#8c62bd", "#e46b73"],
+        color: ["#0f9e91", "#4779d3", "#f3b84d", "#8c62bd", "#e46b73", "#38bdf8", "#34d399", "#fb923c"],
         tooltip: { trigger: "item" },
         animation: false,
     };
     const axis = {
         ...common,
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
         grid: { left: 50, right: 24, top: 35, bottom: 55, containLabel: true },
         xAxis: {
             type: "category",
@@ -193,24 +197,78 @@ export function makeOption(type: string, rows: {
                     {
                         type: "bar",
                         data: values,
-                        itemStyle: { borderRadius: [0, 4, 4, 0] },
+                        barMaxWidth: 24,
+                        showBackground: true,
+                        backgroundStyle: { color: "rgba(148, 163, 184, 0.12)", borderRadius: [0, 6, 6, 0] },
+                        itemStyle: { borderRadius: [0, 6, 6, 0] },
+                        label: { show: labels.length <= 12, position: "right", fontSize: 11 },
                     },
                 ],
             };
+        case "ranking": {
+            const sorted = rows
+                .map((r) => ({ label: r.label, value: Number(r.value) }))
+                .sort((a, b) => a.value - b.value);
+            return {
+                ...axis,
+                xAxis: { type: "value" },
+                yAxis: { type: "category", data: sorted.map((r) => r.label) },
+                series: [
+                    {
+                        type: "bar",
+                        data: sorted.map((r) => r.value),
+                        barMaxWidth: 22,
+                        showBackground: true,
+                        backgroundStyle: { color: "rgba(148, 163, 184, 0.12)", borderRadius: [0, 8, 8, 0] },
+                        itemStyle: {
+                            borderRadius: [0, 8, 8, 0],
+                            color: {
+                                type: "linear",
+                                x: 0,
+                                y: 0,
+                                x2: 1,
+                                y2: 0,
+                                colorStops: [
+                                    { offset: 0, color: "#0f9e91" },
+                                    { offset: 1, color: "#38bdf8" },
+                                ],
+                            },
+                        },
+                        label: { show: true, position: "right", fontSize: 11, fontWeight: 600 },
+                    },
+                ],
+            };
+        }
         case "line":
             return {
                 ...axis,
-                series: [{ type: "line", data: values, smooth: true, symbolSize: 7 }],
+                tooltip: { trigger: "axis", axisPointer: { type: "line" } },
+                series: [{ type: "line", data: values, smooth: true, symbolSize: 8, lineStyle: { width: 3 } }],
             };
         case "area":
             return {
                 ...axis,
+                tooltip: { trigger: "axis", axisPointer: { type: "line" } },
                 series: [
                     {
                         type: "line",
                         data: values,
                         smooth: true,
-                        areaStyle: { opacity: 0.2 },
+                        symbolSize: 8,
+                        lineStyle: { width: 3 },
+                        areaStyle: {
+                            color: {
+                                type: "linear",
+                                x: 0,
+                                y: 0,
+                                x2: 0,
+                                y2: 1,
+                                colorStops: [
+                                    { offset: 0, color: "rgba(15, 158, 145, 0.36)" },
+                                    { offset: 1, color: "rgba(15, 158, 145, 0.02)" },
+                                ],
+                            },
+                        },
                     },
                 ],
             };
@@ -218,12 +276,50 @@ export function makeOption(type: string, rows: {
         case "donut":
             return {
                 ...common,
-                legend: { bottom: 0 },
+                legend: { bottom: 0, type: "scroll" },
                 series: [
                     {
                         type: "pie",
-                        radius: type === "donut" ? ["42%", "70%"] : "70%",
-                        center: ["50%", "46%"],
+                        radius: type === "donut" ? ["44%", "72%"] : "70%",
+                        center: ["50%", "45%"],
+                        padAngle: type === "donut" ? 2 : 0,
+                        itemStyle: { borderRadius: type === "donut" ? 6 : 3 },
+                        data: rows.map((r) => ({ name: r.label, value: Number(r.value) })),
+                    },
+                ],
+            };
+        case "rose":
+            return {
+                ...common,
+                legend: { bottom: 0, type: "scroll" },
+                series: [
+                    {
+                        type: "pie",
+                        roseType: "radius",
+                        radius: ["22%", "72%"],
+                        center: ["50%", "45%"],
+                        itemStyle: { borderRadius: 6, borderColor: "#fff", borderWidth: 2 },
+                        label: { formatter: "{b}: {c}" },
+                        data: rows.map((r) => ({ name: r.label, value: Number(r.value) })),
+                    },
+                ],
+            };
+        case "treemap":
+            return {
+                ...common,
+                tooltip: { trigger: "item", formatter: "{b}: {c}" },
+                series: [
+                    {
+                        type: "treemap",
+                        roam: false,
+                        nodeClick: false,
+                        breadcrumb: { show: false },
+                        left: 6,
+                        right: 6,
+                        top: 6,
+                        bottom: 6,
+                        itemStyle: { borderRadius: 6, gapWidth: 3, borderColor: "transparent" },
+                        label: { show: true, formatter: "{b}\n{c}", fontSize: 12 },
                         data: rows.map((r) => ({ name: r.label, value: Number(r.value) })),
                     },
                 ],
@@ -293,15 +389,37 @@ export function makeOption(type: string, rows: {
                         type: "gauge",
                         min: 0,
                         max: gaugeMax,
-                        progress: { show: true },
+                        startAngle: 205,
+                        endAngle: -25,
+                        progress: {
+                            show: true,
+                            roundCap: true,
+                            width: 14,
+                            itemStyle: {
+                                color: {
+                                    type: "linear",
+                                    x: 0,
+                                    y: 0,
+                                    x2: 1,
+                                    y2: 0,
+                                    colorStops: [
+                                        { offset: 0, color: "#0f9e91" },
+                                        { offset: 1, color: "#38bdf8" },
+                                    ],
+                                },
+                            },
+                        },
+                        axisLine: { roundCap: true, lineStyle: { width: 14, color: [[1, "rgba(148,163,184,0.2)"]] } },
                         axisLabel: { show: false },
                         axisTick: { show: false },
-                        splitLine: { show: false },
-                        pointer: { show: false },
-                        title: { offsetCenter: [0, "45%"], fontSize: 13 },
+                        splitLine: { length: 6, lineStyle: { width: 1.5, color: "rgba(148,163,184,0.4)" } },
+                        pointer: { show: true, length: "52%", width: 4 },
+                        anchor: { show: true, showAbove: true, size: 10, itemStyle: { borderWidth: 3, borderColor: "#0f9e91" } },
+                        title: { offsetCenter: [0, "58%"], fontSize: 12 },
                         detail: {
-                            offsetCenter: [0, "10%"],
-                            fontSize: 24,
+                            offsetCenter: [0, "24%"],
+                            fontSize: 22,
+                            fontWeight: 700,
                             valueAnimation: true,
                         },
                         data: [
@@ -320,7 +438,23 @@ export function makeOption(type: string, rows: {
                     {
                         type: "bar",
                         data: values,
-                        itemStyle: { borderRadius: [4, 4, 0, 0] },
+                        barMaxWidth: 36,
+                        showBackground: true,
+                        backgroundStyle: { color: "rgba(148, 163, 184, 0.1)", borderRadius: [6, 6, 0, 0] },
+                        itemStyle: {
+                            borderRadius: [6, 6, 0, 0],
+                            color: {
+                                type: "linear",
+                                x: 0,
+                                y: 0,
+                                x2: 0,
+                                y2: 1,
+                                colorStops: [
+                                    { offset: 0, color: "#0f9e91" },
+                                    { offset: 1, color: "#218771" },
+                                ],
+                            },
+                        },
                     },
                 ],
             };
@@ -347,7 +481,7 @@ export function Chart({ type, rows, gaugeMax = 100, overall, }: {
         import("./ReportChart").then(({ mountReportChart }) => {
             if (disposed || !host.current)
                 return;
-            if (["pie", "donut", "funnel", "gauge", "radar"].includes(type) &&
+            if (["pie", "donut", "rose", "treemap", "funnel", "gauge", "radar"].includes(type) &&
                 rows.some((r) => Number(r.value) < 0))
                 return;
             chart = mountReportChart(host.current, makeOption(type, rows, gaugeMax, overall));
@@ -360,7 +494,7 @@ export function Chart({ type, rows, gaugeMax = 100, overall, }: {
             chart?.dispose();
         };
     }, [type, rows, gaugeMax, overall, language]);
-    if (["pie", "donut", "funnel", "gauge", "radar"].includes(type) &&
+    if (["pie", "donut", "rose", "treemap", "funnel", "gauge", "radar"].includes(type) &&
         rows.some((r) => Number(r.value) < 0))
         return (<p className="rd-error">{__ui("此图表不支持负值，请选择柱状、条形或折线图。")}</p>);
     return <div className="rd-chart" ref={host}/>;

@@ -701,7 +701,7 @@ export function Reports() {
         return () => setReportFocus?.(false);
     }, [mode, visualSelected, setReportFocus]);
     return (<>
-      <PageTitle icon={FileText} title={__ui("报表中心")} subtitle={__ui("原生报表设计器、10 种 ECharts 图表与授权数据快照")}>
+      <PageTitle icon={FileText} title={__ui("报表中心")} subtitle={__ui("原生报表设计器、13 种 ECharts 图表与授权数据快照")}>
         <button disabled={!context.permission.manage && !context.permission.export} className="primary" onClick={() => setCreateVisual(true)}>
           <Plus size={16}/>{__ui("新建报表")}</button>
         <button disabled={!context.permission.export} onClick={() => {
